@@ -1,6 +1,6 @@
 # 11 — Backlog e ideias
 
-Última atualização: **2026-11-17**
+Última atualização: **2026-11-24**
 
 > Ideias e tarefas que **não** serão implementadas agora.
 > Não executar sem aprovação do Marlon.
@@ -69,7 +69,7 @@ superfície de segurança.
 - **Mono Hermes** (sessões/histórico):
   <https://github.com/Monoperro0207/mono-hermes>
   - apontar para `https://marlon-dell-pc.tail6ded59.ts.net:8443`.
-  - **Aviso de versão:** UI 0.22.0 vs servidor 0.23.2 - informativo.
+  - **Aviso de versão:** UI 0.22.0 vs servidor 0.23.3 - informativo.
   - **Backlog:** acompanhar releases; quando sair uma versão para 0.23.x,
     atualizar.
 
@@ -101,9 +101,12 @@ superfície de segurança.
 
 ## 8. Health check / watchdog
 
-- Tarefa a cada 5 minutos que testa `/api/status` em 80 e 9120.
-- Se falhar, reinicia `hermes serve`/gateway e registra em `logs/`.
-- Cuidado para não brigar com o autostart.
+- **Implementado em 2026-11-24:** `Instalar-Watchdog.ps1` cria a tarefa
+  `Hermes Mobile - Watchdog` a cada 5 minutos para o `hermes serve` (porta 80).
+- O `Iniciar-Servidor.ps1` é idempotente: não briga com o autostart nem com
+  um serve já ativo.
+- **Melhorias futuras:** testar também o gateway 9120, registrar cada
+  intervenção em `logs/` e, se possível, notificar no celular.
 
 ---
 

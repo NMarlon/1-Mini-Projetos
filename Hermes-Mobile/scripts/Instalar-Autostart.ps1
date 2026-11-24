@@ -5,17 +5,20 @@
 #   1. Cria a Tarefa Agendada "Hermes Mobile - Servidor" no logon.
 #      (Se o Task Scheduler recusar, usa a pasta Startup como fallback.)
 #   2. Cria o atalho "Hermes Mobile" na area de trabalho (URL do tailnet).
+#   3. Instala o watchdog (Tarefa "Hermes Mobile - Watchdog") a cada 5 min.
 #
 # QUANDO RODAR: depois de validar o acesso manualmente.
 #
 # Uso:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Autostart.ps1
+#   powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Autostart.ps1 -SemWatchdog
 # ======================================================================
 
 [CmdletBinding()]
 param(
     [int]$Porta = 80,
-    [switch]$SemAtalho
+    [switch]$SemAtalho,
+    [switch]$SemWatchdog
 )
 
 $ErrorActionPreference = 'Stop'
@@ -118,7 +121,15 @@ if ($task) {
     Write-Ok "Fallback na pasta Startup presente."
 }
 
+# --- Watchdog --------------------------------------------------------
+if ($SemWatchdog) {
+    Write-Warn2 "Watchdog ignorado (-SemWatchdog)."
+} else {
+    & "$PSScriptRoot\Instalar-Watchdog.ps1" -Porta $Porta
+}
+
 Write-Host ""
 Write-Host "O servidor sera iniciado no proximo logon."
+Write-Host "O watchdog verifica a porta a cada 5 minutos."
 Write-Host "Para testar agora:"
 Write-Host "  powershell -ExecutionPolicy Bypass -File .\scripts\Iniciar-Mobile.ps1"

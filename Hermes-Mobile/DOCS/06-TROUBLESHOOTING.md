@@ -1,6 +1,6 @@
 # 06 — Troubleshooting
 
-Última atualização: **2026-11-17**
+Última atualização: **2026-11-24**
 
 > Antes de qualquer coisa, rode:
 > `powershell -ExecutionPolicy Bypass -File .\scripts\Status-Diagnostico.ps1 -SalvarEmLog`
@@ -37,6 +37,44 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Iniciar-Mobile.ps1
 
 No celular: abrir o Tailscale e confirmar que `a32-de-marlon` aparece
 conectado.
+
+### Sintoma: “HTTP 502” depois de uma atualização do Hermes
+
+O **502** vem do Tailscale Serve: o proxy está de pé, mas o backend
+(`hermes serve` em `127.0.0.1:80`) não está escutando. O OpenCode em `:443`
+continua funcionando, então **não é o Tailscale**.
+
+**Confira no PC:**
+
+```powershell
+hermes serve --status
+Get-NetTCPConnection -LocalPort 80 -State Listen
+curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:80/api/status
+curl.exe -s -o NUL -w "%{http_code}" https://marlon-dell-pc.tail6ded59.ts.net:8443/api/status
+```
+
+- `hermes serve --status` vazio + porta 80 sem listener = serve caído.
+- Logs da tarefa: `logs/task-servidor-*.log` (o último registro costuma
+  mostrar o build antigo do Hermes).
+
+**Causa comum:** a Microsoft Store atualiza o Hermes, encerra o processo
+antigo e a tarefa de autostart (que só roda no logon) não o reinicia.
+
+**Correção:**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Iniciar-Mobile.ps1
+```
+
+Depois confirme o 200 local e público, e teste o WebSocket com
+`logs\teste-origin.py` se o app ainda reclamar. O **watchdog** (tarefa
+`Hermes Mobile - Watchdog`, a cada 5 min) corrige isso sozinho nas próximas
+vezes. Para conferir/instalar:
+
+```powershell
+Get-ScheduledTask -TaskName "Hermes Mobile - Watchdog"
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Watchdog.ps1
+```
 
 ### Sintoma: “401 / Invalid credentials”
 
@@ -162,6 +200,8 @@ Get-ScheduledTaskInfo -TaskName "Hermes Mobile - Servidor"
 - `State` deve ser `Ready`/`Running`.
 - Veja o log em `logs/task-servidor-*.log`.
 - Rode `Instalar-Autostart.ps1` de novo se a tarefa sumiu.
+- Confira o watchdog: `Get-ScheduledTask -TaskName "Hermes Mobile - Watchdog"`.
+  Ele roda a cada 5 min e garante o serve em `127.0.0.1:80`.
 - **Atenção:** a tarefa pode ficar `Running` enquanto o servidor roda.
   `Stop-ScheduledTask` não garante matar o processo filho; use
   `Parar-Mobile.ps1` para parar pelo PID da porta.
@@ -187,8 +227,9 @@ Após atualizar o Hermes:
 
 1. `Status-Diagnostico.ps1`
 2. Testar `/api/status` e login.
-3. Se o Pomelu recusar a versão, veja se há atualização do app.
-4. Se o protocolo mudou, registre em `09-ERROS-E-APRENDIZADOS.md`.
+3. Rodar `Iniciar-Mobile.ps1` (a Store pode ter matado o serve).
+4. Se o Pomelu recusar a versão, veja se há atualização do app.
+5. Se o protocolo mudou, registre em `09-ERROS-E-APRENDIZADOS.md`.
 
 ## 7. Modelo rejeitado pelo provider
 
@@ -270,8 +311,8 @@ Para trocar só a sessão (sem persistir), use o slash command no chat:
 ## 9. Aviso de versão no Mono Hermes
 
 O Mono Hermes v0.4.0 foi construído para Hermes **0.22.0**. No servidor
-**0.23.2** ele mostra um aviso de versão (informativo, dispensável). Não há
-release mais nova do app até 17/11/2026.
+**0.23.3** ele mostra um aviso de versão (informativo, dispensável). Não há
+release mais nova do app até 24/11/2026.
 
 - Se o chat/sessões funcionarem, ignore o aviso.
 - Para o workspace completo e alinhado, use o **Webapp `:8444`**.

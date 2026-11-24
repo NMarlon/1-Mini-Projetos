@@ -1,6 +1,6 @@
 # 05 — Segurança
 
-Última atualização: **2026-11-17**
+Última atualização: **2026-11-24**
 
 ---
 

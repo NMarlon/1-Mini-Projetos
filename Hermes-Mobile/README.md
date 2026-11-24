@@ -37,6 +37,9 @@ gateway (webapp)  →  127.0.0.1:9120
 - A porta local do `hermes serve` é **80** (não 9119) para o WebView do
   Mono Hermes aceitar `Origin: http://localhost`; o URL público continua
   `:8443`.
+- O watchdog `Hermes Mobile - Watchdog` confere a porta 80 a cada 5 minutos
+  e sobe o serve se ele tiver caído (por exemplo, após uma atualização da
+  Microsoft Store).
 
 ## Começar do zero (PC novo ou PC atual)
 
@@ -80,7 +83,7 @@ Esse script:
    ```
 
 > O **Mono Hermes** (APK) também conecta no `:8443` e mostra sessões, mas a
-> UI dele é de Hermes 0.22.0; no servidor 0.23.2 aparece um **aviso de versão**
+> UI dele é de Hermes 0.22.0; no servidor 0.23.3 aparece um **aviso de versão**
 > (informativo). Para o workspace completo e alinhado, use o Webapp `:8444`.
 
 ## Comandos do dia a dia
@@ -91,6 +94,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Status-Diagnostico.ps1
 
 # Subir/garantir o servidor + Tailscale + webapp
 powershell -ExecutionPolicy Bypass -File .\scripts\Iniciar-Mobile.ps1
+
+# Criar/atualizar o watchdog (a cada 5 min)
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Watchdog.ps1
 
 # Configurar/reparar o webapp completo (workspace do Desktop)
 powershell -ExecutionPolicy Bypass -File .\scripts\Configurar-Webapp.ps1

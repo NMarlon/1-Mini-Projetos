@@ -1,6 +1,6 @@
 # 10 — Tarefas do projeto
 
-Última atualização: **2026-11-20**
+Última atualização: **2026-11-24**
 
 > **Para a próxima IA:** encontre a tarefa 🟡, leia o “como proceder” e
 > continue. Atualize o status e faça commit ao terminar.
@@ -56,7 +56,7 @@
 
 ```json
 {
-  "version": "0.23.2",
+  "version": "0.23.3",
   "auth_required": true,
   "auth_providers": ["basic"],
   "profiles": ["..."]
@@ -175,21 +175,38 @@ curl.exe -s https://marlon-dell-pc.tail6ded59.ts.net:8443/api/status
 
 ---
 
-## Estado final (2026-11-20)
+## Fase 7 — Watchdog / resiliência a updates
+
+**Status:** 🟢
+
+- [x] Diagnosticar o 502 do Mono Hermes (serve caído após update da Store).
+- [x] Subir o `hermes serve` e validar `/api/status` local/público.
+- [x] Validar o WSS com `Origin: http://localhost`.
+- [x] Criar `Instalar-Watchdog.ps1` (tarefa a cada 5 min).
+- [x] Integrar o watchdog ao `Instalar-Autostart.ps1`.
+- [x] Documentar em `06`, `09`, `10`, `12` e `AGENTS.md`.
+- [ ] Confirmar no celular que o Mono Hermes reconectou.
+
+**Evidências:** ver `DOCS/12-VERIFICACAO-E-TESTES.md` (2026-11-24).
+
+---
+
+## Estado final (2026-11-24)
 
 | Item | Estado |
 |---|---|
-| PC / servidor | 🟢 `hermes serve` em 80 |
+| PC / servidor | 🟢 `hermes serve` 0.23.3 em 80 (PID 23344) |
 | Tailscale 8443 | 🟢 ativo (Pomelu/Mono Hermes) |
 | Tailscale 8444 | 🟢 ativo (Webapp) |
 | Auth | 🟢 basic (scrypt) |
 | OpenCode 443 | 🟢 preservado |
 | Autostart | 🟢 Tarefa `Hermes Mobile - Servidor` + Startup `Hermes_Gateway.vbs` |
+| Watchdog | 🟢 Tarefa `Hermes Mobile - Watchdog` a cada 5 min |
 | Gateway | 🟢 `gateway_running: true`, `overall: ok` |
 | Webapp | 🟢 login/HTML/serve 200 |
 | Agente via HTTPS/WSS | 🟢 respondeu `OK` |
 | Pomelu no celular | 🟢 conectado |
-| Mono Hermes | 🟡 aviso de versão (0.22 vs 0.23) |
+| Mono Hermes | 🟡 conecta; aviso de versão (0.22 vs 0.23.3) |
 | Plugin de push | ⚪ parkeada (decisão do Marlon em 20/11/2026) |
 
 ---

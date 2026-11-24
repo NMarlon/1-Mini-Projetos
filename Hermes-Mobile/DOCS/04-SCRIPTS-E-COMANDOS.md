@@ -1,6 +1,6 @@
 # 04 — Scripts e comandos
 
-Última atualização: **2026-11-17**
+Última atualização: **2026-11-24**
 
 Todos os scripts ficam em `scripts/` e são compatíveis com **PowerShell 5.1**.
 Nunca use `pwsh` nem recursos do PowerShell 7.
@@ -18,7 +18,8 @@ Nunca use `pwsh` nem recursos do PowerShell 7.
 | `Iniciar-Servidor.ps1` | Garante o `hermes serve` (background ou `-Foreground`) | Chamado pelo `Iniciar-Mobile` e pela Tarefa Agendada |
 | `Iniciar-Mobile.ps1` | Garante servidor + Tailscale e mostra URL | Dia a dia |
 | `Parar-Mobile.ps1` | Para o servidor e remove o handler | Manutenção |
-| `Instalar-Autostart.ps1` | Tarefa Agendada no login + atalho | Quer acesso após reiniciar |
+| `Instalar-Autostart.ps1` | Tarefa Agendada no login + atalho + watchdog | Quer acesso após reiniciar |
+| `Instalar-Watchdog.ps1` | Tarefa a cada 5 min que garante o `hermes serve` | Servidor caiu ou após update |
 | `Remover-Autostart.ps1` | Remove a Tarefa Agendada/atalho | Desfazer autostart |
 | `Ver-Credenciais.ps1` | Mostra URL/usuário e senha com `-Revelar` | Configurar o celular |
 | `Status-Diagnostico.ps1` | Diagnóstico completo, somente leitura | Antes de qualquer mudança |
@@ -161,6 +162,32 @@ Se o Task Scheduler recusar, o script cria um fallback na pasta Startup
 
 Também cria um atalho **“Hermes Mobile”** na área de trabalho que abre a URL
 do tailnet no navegador.
+
+Por padrão, também instala o **watchdog** (veja 8.1). Use `-SemWatchdog`
+para não criá-lo.
+
+## 8.1 `Instalar-Watchdog.ps1`
+
+```powershell
+# Criar/atualizar o watchdog (a cada 5 minutos, porta 80)
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Watchdog.ps1
+
+# Outro intervalo
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Watchdog.ps1 -IntervaloMinutos 10
+
+# Remover
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Watchdog.ps1 -Remover
+```
+
+Cria a Tarefa Agendada **`Hermes Mobile - Watchdog`**:
+
+- Gatilho: a cada 5 minutos (repetição por 10 anos; `StartWhenAvailable`).
+- Ação: `Iniciar-Servidor.ps1 -Porta 80` (modo normal, idempotente).
+- Se o serve estiver de pé, não faz nada; se estiver caído, sobe em
+  background e espera o `/api/status`.
+- Roda como o usuário atual, sem UAC/admin.
+- Não mata nem reinicia um serve que já esteja na porta.
+- Não toca no handler 443 do OpenCode.
 
 ## 9. `Remover-Autostart.ps1`
 

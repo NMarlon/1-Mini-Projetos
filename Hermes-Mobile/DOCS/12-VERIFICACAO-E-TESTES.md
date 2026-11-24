@@ -1,6 +1,6 @@
 # 12 — Verificação e testes
 
-Última atualização: **2026-11-20**
+Última atualização: **2026-11-24**
 
 > Registre aqui **evidências reais** (comando + saída resumida + data).
 > Não declare “pronto” sem testar.
@@ -11,8 +11,8 @@
 
 | # | Teste | Status | Evidência |
 |---|---|---|---|
-| 1 | Hermes instalado e versão | 🟢 | 0.23.2 |
-| 2 | `hermes serve` rodando em 80 | 🟢 | PID 15672 |
+| 1 | Hermes instalado e versão | 🟢 | 0.23.3 |
+| 2 | `hermes serve` rodando em 80 | 🟢 | PID 23344 |
 | 3 | `/api/status` local com `auth_required: true` | 🟢 | HTTP 200 |
 | 4 | Login local funciona | 🟢 | cookies + `/api/profiles` 200 |
 | 5 | Tailscale Serve `:8443` ativo | 🟢 | → 80 |
@@ -243,6 +243,7 @@ Registrar data/hora e resultado.
 |---|---|---|
 | `install out of sync` | cosmético | não atualizar sem backup |
 | Webapp renderer copiado | manutenção | `Configurar-Webapp.ps1 -Forcar` após update |
+| Store atualiza e mata o serve | 502 no Mono Hermes | watchdog 5 min / `Iniciar-Mobile.ps1` |
 | Mono Hermes 0.22 vs 0.23 | aviso de versão | usar Webapp `:8444` ou ignorar |
 | PC dorme | perde acesso | manter na tomada / `Manter-Acordado.ps1` |
 | Celular em doze | timeout inicial | Tailscale sem restrição de bateria |
@@ -257,3 +258,26 @@ Registrar data/hora e resultado.
   `443 → 127.0.0.1:28894` (OpenCode), `8443 → 127.0.0.1:80` (Hermes) e
   `8444 → 127.0.0.1:9120` (Webapp).
 - Coleta feita pelo gestor; a documentação foi sincronizada com esses valores.
+
+## 8. 2026-11-24 — 502 do Mono Hermes (serve caído após update)
+
+- **Sintoma:** Mono Hermes não conecta (HTTP 502); OpenCode Mobile funciona.
+- **Diagnóstico:** `hermes serve --status` sem processos; nada escutando em
+  `127.0.0.1:80`; `:8443 → http://127.0.0.1:80` configurado; público
+  `/api/status` → **502**; webapp `:8444` → **200**; OpenCode `:443` → 401
+  (serviço de pé).
+- **Log da tarefa:** último registro em 20/11 20:30; payload antigo
+  `...2026.7675.1816.0...`; pacote atual `...2026.7749.2279.0...`
+  (Hermes **0.23.3**).
+- **Correção:** `Iniciar-Mobile.ps1` → serve PID 23344; local **200**;
+  público **200**; webapp **200**; `:443` preservado.
+- **Serve:** `hermes serve --status` → 1 processo 0.23.3 em 80.
+- **WSS local** (`logs/teste-ws.py`): login 200, ws-ticket 200,
+  subprotocol `hermes-gateway-v1`, `gateway.ready` e `profiles.list` OK.
+- **WSS público** (`logs/teste-origin.py`): `None`, `http://localhost`,
+  `http://localhost:80` e a URL pública → **OK**; `https://localhost` → 403
+  (esperado).
+- **Watchdog:** tarefa `Hermes Mobile - Watchdog` criada; repetição a cada
+  5 min, `IgnoreNew`, `StartWhenAvailable`, ação
+  `Iniciar-Servidor.ps1 -Porta 80`; estado `Ready`.
+- **Pendente:** confirmar no celular que o Mono Hermes reconectou.

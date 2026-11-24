@@ -1,6 +1,6 @@
 # 13 — Checklist do celular
 
-Última atualização: **2026-11-17**
+Última atualização: **2026-11-24**
 
 > Esta é a parte que **só o Marlon pode fazer** (instalar/autenticar no
 > celular). O PC já está configurado e validado.
@@ -9,7 +9,7 @@
 
 ## 1. O que já está pronto no PC
 
-- [x] Hermes v0.23.2 rodando.
+- [x] Hermes v0.23.3 rodando.
 - [x] `hermes serve` em `127.0.0.1:80`.
 - [x] Auth básica com hash scrypt + secret.
 - [x] `dashboard.public_url` configurado.
@@ -69,7 +69,7 @@
 
 - APK v0.4.0: <https://github.com/Monoperro0207/mono-hermes/releases/latest>
 - URL: `https://marlon-dell-pc.tail6ded59.ts.net:8443`
-- Mostra sessões/histórico, mas a UI é de Hermes 0.22.0; no servidor 0.23.2
+- Mostra sessões/histórico, mas a UI é de Hermes 0.22.0; no servidor 0.23.3
   aparece um **aviso de versão informativo**.
 - Para o workspace completo e alinhado, use o Webapp `:8444`.
 

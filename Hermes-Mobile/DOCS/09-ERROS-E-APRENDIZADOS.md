@@ -1,6 +1,6 @@
 # 09 — Erros e aprendizados
 
-Última atualização: **2026-11-17**
+Última atualização: **2026-11-24**
 
 > Registre aqui **erros reais** (com o comando/saída), não teoria.
 > A próxima IA deve ler do fim para o início.
@@ -389,6 +389,29 @@
   está em 9120. Mono Hermes usa **8443**, não 8444.
 - **Como evitar:** não presumir que qualquer porta local serve para o Mono
   Hermes; a origem do WebView é fixa em `http://localhost`.
+
+## E029 — 502 no Mono Hermes após a Store atualizar o Hermes
+
+- **Data:** 2026-11-24
+- **Contexto:** o Mono Hermes parou de conectar (HTTP 502); o OpenCode Mobile
+  continuava funcionando, então Tailscale e rede estavam OK.
+- **O que aconteceu:** `/api/status` local e público retornavam 502;
+  `hermes serve --status` não listava processos; nada escutava em
+  `127.0.0.1:80`. O último log da tarefa
+  (`logs/task-servidor-20261119-235444.log`) terminou em 20/11 20:30 e
+  apontava para o payload antigo `...2026.7675.1816.0...`; o payload
+  instalado agora é `...2026.7749.2279.0...` (Hermes 0.23.3).
+- **Causa:** a atualização da Microsoft Store encerrou o `hermes serve`
+  antigo. A tarefa `Hermes Mobile - Servidor` só tem gatilho de logon, então
+  não o reiniciou. O Tailscale Serve `:8443 → 127.0.0.1:80` continuou
+  configurado e devolvia **502** por falta de upstream.
+- **Correção:** `Iniciar-Mobile.ps1` subiu o serve (PID 23344);
+  `/api/status` local e público voltaram a 200; o WSS em
+  `wss://marlon-dell-pc.tail6ded59.ts.net:8443/api/ws` aceitou
+  `Origin: http://localhost`.
+- **Como evitar:** watchdog `Hermes Mobile - Watchdog` a cada 5 min; após
+  qualquer update da Store, rodar `Status-Diagnostico.ps1` e
+  `Iniciar-Mobile.ps1`.
 
 ---
 

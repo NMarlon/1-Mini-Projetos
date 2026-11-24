@@ -255,6 +255,21 @@ if ($task) {
     Report-Warn "Tarefa 'Hermes Mobile - Servidor' nao instalada."
 }
 
+$watchdog = Get-ScheduledTask -TaskName 'Hermes Mobile - Watchdog' -ErrorAction SilentlyContinue
+if ($watchdog) {
+    Report-Ok ("Watchdog '{0}' existe (estado: {1})." -f $watchdog.TaskName, $watchdog.State)
+    try {
+        $wdInfo = Get-ScheduledTaskInfo -TaskName 'Hermes Mobile - Watchdog' -ErrorAction SilentlyContinue
+        if ($wdInfo) {
+            Report ("     Ultima execucao: {0}" -f $wdInfo.LastRunTime)
+            Report ("     Resultado      : {0}" -f $wdInfo.LastTaskResult)
+            Report ("     Proxima        : {0}" -f $wdInfo.NextRunTime)
+        }
+    } catch { }
+} else {
+    Report-Warn "Watchdog 'Hermes Mobile - Watchdog' nao instalado."
+}
+
 # ---------------------------------------------------------------
 # 8. Credenciais do projeto
 # ---------------------------------------------------------------

@@ -3,7 +3,7 @@
 > **Arquivo de referência para a próxima IA/dev que continuar este projeto.**
 > Leia na íntegra ANTES de modificar qualquer coisa.
 
-Última atualização: **2026-11-20** (sessão: sincronização de documentação)
+Última atualização: **2026-11-24** (sessão: 502 do Mono Hermes / watchdog)
 
 ---
 
@@ -29,16 +29,17 @@ Resultado esperado:
 - ❌ Não gerencia modelos, chaves de provider nem licenças.
 - ❌ Não abre porta no roteador nem usa Tailscale Funnel.
 
-## 3. Estado atual (2026-11-20)
+## 3. Estado atual (2026-11-24)
 
 | Item | Valor |
 |---|---|
 | Sistema | Windows 11 Pro (Dell Latitude 5440) |
-| Hermes | **v0.23.2 stable**, instalado via Microsoft Store/MSIX |
+| Hermes | **v0.23.3 stable**, instalado via Microsoft Store/MSIX |
 | Home do Hermes | `C:\Users\Marlon\AppData\Local\hermes` |
 | CLI | `hermes` no PATH (alias da Store); aviso pré-existente `install out of sync` |
 | Servidor | `hermes serve` em `127.0.0.1:80` (Mono Hermes Origin) |
 | Gateway/Webapp | gateway em `127.0.0.1:9120` (login item `Hermes_Gateway.vbs`) |
+| Watchdog | Tarefa `Hermes Mobile - Watchdog` a cada 5 min (garante o serve :80) |
 | Modelo padrão | `deepseek-v4.1-flash` via OpenCode Go (corrigido de `deepseek-flash`) |
 | Autenticação | `dashboard.basic_auth` via `.env` (usuário + hash scrypt + secret) |
 | URL Pomelu | `https://marlon-dell-pc.tail6ded59.ts.net:8443` |
@@ -47,7 +48,7 @@ Resultado esperado:
 | Celular | Galaxy A32 `a32-de-marlon` = `100.66.158.57` |
 | OpenCode | continua em `https://marlon-dell-pc.tail6ded59.ts.net` (443 → 28894) |
 | App Android | **Pomelu** (`se.royan.pomelu`) + **Mono Hermes** (APK, aviso de versão) |
-| Autostart | Tarefa `Hermes Mobile - Servidor` + Startup `Hermes_Gateway.vbs` |
+| Autostart | Tarefa `Hermes Mobile - Servidor` + Watchdog + Startup `Hermes_Gateway.vbs` |
 | Webapp | habilitado em 9120/8444 (renderer copiado do app instalado) |
 | Energia | **não alterada** (decisão do Marlon em 16/11/2026) |
 | Plugin Pomelu | **não instalado** (parkeado em 20/11/2026; ver `DOCS/11-BACKLOG-E-IDEIAS.md`) |
@@ -217,6 +218,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Configurar-Webapp.ps1
 # Dia a dia: garantir servidor + Tailscale + checar webapp
 powershell -ExecutionPolicy Bypass -File .\scripts\Iniciar-Mobile.ps1
 
+# Watchdog: tarefa a cada 5 min que garante o serve :80
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Watchdog.ps1
+
 # Diagnóstico de saúde (rodar ANTES de assumir qualquer coisa)
 powershell -ExecutionPolicy Bypass -File .\scripts\Status-Diagnostico.ps1
 
@@ -274,5 +278,5 @@ Antes de encerrar, **atualize obrigatoriamente**:
 
 ## 12. Colaborador
 
-Marlon — projeto criado e mantido junto com Hermes Agent v0.23.2, Pomelu,
+Marlon — projeto criado e mantido junto com Hermes Agent v0.23.3, Pomelu,
 Tailscale v1.104.6, no Windows 11.
