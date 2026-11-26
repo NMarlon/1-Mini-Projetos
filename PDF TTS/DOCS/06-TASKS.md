@@ -38,7 +38,7 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído · `[!]` bloqu
 | T19 | Canal de suporte por e-mail na interface e no LEIA-ME | `[x]` | `feat(pathway-tts): canal de suporte por e-mail` |
 | T20 | Abrir, baixar e copiar o log no card de suporte | `[x]` | `feat(pathway-tts): acesso ao log para relato de bug` |
 | T21 | Auditoria do pacote para alunos (exe portátil, escaneado, disco, SmartScreen) | `[x]` | este commit |
-| T22 | Corrigir achados da auditoria: E048–E052 | `[ ]` | — |
+| T22 | Corrigir achados da auditoria: E048–E053 | `[ ]` | — |
 
 Tarefas opcionais no [`07-BACKLOG.md`](07-BACKLOG.md).
 
@@ -623,4 +623,4 @@ O link só abre o cliente de e-mail do usuário.
 | 2026-11-18 | T18 | Protocolo permanente em DOCS/14; AGENTS atualizado; lock de dependências e setup reproduzível; `temp/` ignorado. |
 | 2026-11-18 | T19 | Card e rodapé com e-mail de suporte; link no erro do job; LEIA-MEs e docs atualizados. |
 | 2026-11-18 | T20 | Botões Abrir/Baixar/Copiar log; endpoints com allowlist; teste de API; portáteis rebuildados. |
-| 2026-11-25 | T21 | Auditoria do pacote extraído em `%TEMP%\pdf-tts-probe`: exe abre (~25 s) e converte (4 págs → 181 s de áudio, 15,2 s, 5,76 MB); MKT 120 (113 págs): análise 11,4 s, 1.361 chunks, síntese 11,5 min, cache 565 MB. Achados E048–E052. ZIP de 19/11 = HEAD de `src`. |
+| 2026-11-25 | T21 | Auditoria do pacote extraído em `%TEMP%\pdf-tts-probe`: exe abre (~25 s) e converte (4 págs → 181 s de áudio, 15,2 s, 5,76 MB); MKT 120 (113 págs): análise 11,4 s, 1.499 chunks, síntese 10,5 min, 3,40 h de áudio, cache 1,3 GB; montagem interrompida no S06 (E053). Achados E048–E053. ZIP de 19/11 = HEAD de `src`. |

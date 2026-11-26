@@ -606,6 +606,23 @@ prefixo técnico na exibição.
 
 ---
 
+## E053 — Montagem interrompida não retoma e não avisa
+
+**Sintoma:** às 23:57:32, no meio da montagem do S06 de um livro de 113 páginas,
+o processo do app deixou de responder (`curl` → conexão recusada). `crash.log`
+vazio, `launcher.log` termina em `[assemble] … S06…` sem traceback. O output
+ficou com 18 arquivos (S06 só com `.mp3`), 118 MB; o cache de 1,3 GB permaneceu.
+**Causa:** não determinada. Não há código de encerramento no launcher e não
+consegui reproduzir; as hipóteses são janela fechada ou processo encerrado pelo
+sistema.
+**Solução:** pendente. O app precisa (1) detectar job interrompido ao abrir e
+oferecer “continuar de onde parou” (o cache permite), (2) marcar o output como
+incompleto, (3) registrar no log a hora e o motivo do encerramento.
+**Evitar:** testar fechar a janela e desligar o app no meio de um job longo; hoje
+o trabalho perdido não é recuperado automaticamente.
+
+---
+
 ## Modelo para novos registros
 
 ```markdown

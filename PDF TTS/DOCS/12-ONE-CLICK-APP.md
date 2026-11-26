@@ -393,7 +393,7 @@ no `PATH`), com o pacote extraído a partir do ZIP de 19/11:
 | Assinatura | `Pathway PDF TTS.exe` = `pythonw.exe` da PSF, `Status: Valid` |
 | Abertura | `/api/health` respondeu em 24,6 s; 22,6 s são a varredura de portas (E048) |
 | Conversão 4 págs | job 15,2 s; 19 arquivos; 5,76 MB; MP3 de 3:01 |
-| Livro 113 págs | análise 11,4 s; 1.361 chunks; síntese 11,5 min; cache 565 MB |
+| Livro 113 págs | análise 11,4 s; 1.499 chunks (1.361 textos únicos); síntese 10,5 min; 3,40 h de áudio estimadas; cache chegou a **1,3 GB**; 8 seções |
 | Dependências | `ffmpeg`/`ffprobe` dentro do pacote; só internet (Edge TTS) é externa |
 | Idioma | interface e mensagens em pt-BR; sufixo de PDF com senha em inglês (E050) |
 
