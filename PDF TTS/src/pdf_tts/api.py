@@ -37,7 +37,8 @@ PASSWORD_MESSAGE = (
     "proteção) e envie de novo."
 )
 
-MB = 1024 * 1024
+KB = 1024
+MB = 1024 * KB
 GB = 1024 * MB
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -95,7 +96,14 @@ def estimate_required_bytes(pages: int) -> int:
     return max(GB, int(0.5 * GB) + 20 * MB * max(0, int(pages)))
 
 
-def _human_gb(value: int) -> str:
+def _human_bytes(value: int) -> str:
+    """Formata bytes escolhendo a unidade (B/KB/MB abaixo de 1 GB, GB acima)."""
+    if value < KB:
+        return f"{value} B"
+    if value < MB:
+        return f"{value / KB:.1f} KB".replace(".", ",")
+    if value < GB:
+        return f"{value / MB:.1f} MB".replace(".", ",")
     return f"{value / GB:.1f} GB".replace(".", ",")
 
 
@@ -111,7 +119,7 @@ def _check_disk_space(pages: int) -> None:
             status_code=507,
             detail=(
                 "Espaço em disco insuficiente. Este livro precisa de cerca de "
-                f"{_human_gb(need)} livres e há {_human_gb(free)}. "
+                f"{_human_bytes(need)} livres e há {_human_bytes(free)}. "
                 "Libere espaço e tente de novo."
             ),
         )
@@ -433,7 +441,7 @@ def clean_cache() -> dict[str, Any]:
     logger.info("limpeza de cache: %d bytes em %d pasta(s)", freed, len(removed))
     return {
         "freed_bytes": freed,
-        "freed_human": _human_gb(freed),
+        "freed_human": _human_bytes(freed),
         "removed": removed,
     }
 

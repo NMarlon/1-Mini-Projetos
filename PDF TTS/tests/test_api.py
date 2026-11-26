@@ -190,6 +190,15 @@ def test_cache_clean_removes_only_idle_job_caches(tmp_path: Path, monkeypatch) -
     assert response.status_code == 200
     payload = response.json()
     assert payload["freed_bytes"] == 200
-    assert payload["freed_human"].endswith("GB")
+    assert payload["freed_human"] == "200 B"
     assert active.exists()
     assert not (cache_root / "auto_estale").exists()
+
+
+def test_human_bytes_picks_unit_and_pt_br_decimal() -> None:
+    assert api_module._human_bytes(0) == "0 B"
+    assert api_module._human_bytes(512) == "512 B"
+    assert api_module._human_bytes(2048) == "2,0 KB"
+    assert api_module._human_bytes(24_713_830) == "23,6 MB"
+    assert api_module._human_bytes(247_138_300) == "235,7 MB"
+    assert api_module._human_bytes(3_000_000_000) == "2,8 GB"
