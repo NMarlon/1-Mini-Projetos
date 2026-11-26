@@ -537,6 +537,75 @@ helper.
 
 ---
 
+## E048 — Abertura do app demora ~25 s (varredura de 31 portas)
+
+**Sintoma:** duplo clique no `Pathway PDF TTS.exe`; a página só abre 24–25 s
+depois, sem nenhuma janela nesse meio-tempo.
+**Causa:** `_find_existing_instance()` testa as portas 8765–8795 com timeout de
+0,8 s cada. Nesta máquina, 28 dessas portas dão **timeout** em vez de recusa
+imediata, somando **22,6 s** (`total_scan_ms=22645`, medido com
+`socket.settimeout(0.8)`). A partida do interpretador é 66–81 ms; o atraso é
+todo da varredura.
+**Solução:** pendente. Proposta: testar só a 8765 com `connect_ex` e timeout de
+~50 ms; só varrer as demais se o `bind` falhar; abrir a janela Tk com “Abrindo…”
+antes da varredura.
+**Evitar:** não usar timeout longo em laço de portas; medir tempo de abertura
+com `--health` e cronômetro a cada release.
+
+---
+
+## E049 — Cache do livro nunca é apagado; aviso de disco só em 200 MB
+
+**Sintoma:** 4 páginas geram **30 MB** em `cache/auto_*`; o MKT 120 (113
+páginas) chegou a **565 MB** em cache durante a montagem e nada é removido ao
+concluir. O único aviso é `free < 200 MB`, no upload.
+**Causa:** não há limpeza de `cache/<projeto>/work` e `wav`; o `doctor` (mínimo
+3 GB) só existe na CLI e a interface não o consulta.
+**Solução:** pendente. Proposta: exigir no início `2 GB + 7 MB × páginas` e
+mostrar na UI; botão “Limpar cache”; apagar `work/` e `wav/` ao concluir,
+mantendo `state.db`.
+**Evitar:** prometer “1 GB por livro” sem medir `du -sh cache` depois de um job
+real.
+
+---
+
+## E050 — Mensagem de PDF protegido em inglês
+
+**Sintoma:** `Não foi possível ler o PDF: Password-protected PDF: use o PDF sem
+senha.` — metade em inglês.
+**Causa:** o texto da exceção da biblioteca vai direto para o `detail` da API
+(`api.py`, tratamento do analyze).
+**Solução:** pendente: mapear o erro para “Este PDF tem senha. Salve uma cópia
+sem senha e tente de novo.”
+**Evitar:** mensagem de erro da UI não deve depender do texto da exceção.
+
+---
+
+## E051 — Progresso da montagem preso em “S01”
+
+**Sintoma:** com `S03.mp3`/`S03.m4b` já gravados, `/api/jobs` devolvia
+`stage=montando current=1 total=9 message=S01` por mais de 10 minutos.
+**Causa:** o contador e a mensagem do job não são atualizados durante o
+`assemble`; só o índice inicial.
+**Solução:** pendente: atualizar `current`/`message` a cada seção concluída.
+**Evitar:** testar progresso com job real de 8 seções, não só com PDF de 4
+páginas.
+
+---
+
+## E052 — PDF escaneado: aviso certo, job falha com prefixo “ValueError:”
+
+**Sintoma:** o analyze devolve os três avisos de PDF escaneado, mas o botão
+**Gerar áudios** continua ativo; o job falha em ~1 s com `ValueError: Este PDF
+não tem camada de texto usável (0 páginas com texto). Use um PDF com texto ou
+rode OCR.`
+**Causa:** a validação só acontece no build; a UI mostra `message` cru.
+**Solução:** pendente: desabilitar **Gerar** quando `text_pages=0` e remover o
+prefixo técnico na exibição.
+**Evitar:** testar PDF sem texto pelo app (interface), não só pela API.
+
+---
+
 ## Modelo para novos registros
 
 ```markdown

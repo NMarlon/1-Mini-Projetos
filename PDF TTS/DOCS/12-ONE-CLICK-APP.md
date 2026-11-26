@@ -376,8 +376,29 @@ janelinha nem recarregue a aba. Se o PDF tiver mais de 500 MB, divida antes.
 - Layouts de duas colunas/tabelas complexas podem ficar fora de ordem.
 - “Tudo literal” narra cabeçalhos e números de página; o áudio fica repetitivo.
 - O Edge TTS exige internet e envia o texto à Microsoft.
-- O `.exe` não é assinado; SmartScreen pode avisar.
+- O `.exe` é o `pythonw.exe` assinado pela PSF; o certificado expirou em
+  15/01/2025, mas o carimbo de tempo mantém a assinatura válida. SmartScreen
+  ainda pode avisar na primeira execução.
 - A fila processa um PDF por vez (proteção contra rate limit do Edge).
+
+## Auditoria de entrega aos alunos (25/11/2026)
+
+Medido na máquina do Marlon (Windows 11, Smart App Control ligado, sem Python
+no `PATH`), com o pacote extraído a partir do ZIP de 19/11:
+
+| Item | Medição |
+|---|---|
+| Pacote | `dist/Pathway-PDF-TTS-Windows.zip`, 131 MB; extraído 342 MB em 10,3 s |
+| Frescor | 28 arquivos idênticos ao HEAD de `src/pdf_tts` (`a0fccef`, 19/11 12:13) |
+| Assinatura | `Pathway PDF TTS.exe` = `pythonw.exe` da PSF, `Status: Valid` |
+| Abertura | `/api/health` respondeu em 24,6 s; 22,6 s são a varredura de portas (E048) |
+| Conversão 4 págs | job 15,2 s; 19 arquivos; 5,76 MB; MP3 de 3:01 |
+| Livro 113 págs | análise 11,4 s; 1.361 chunks; síntese 11,5 min; cache 565 MB |
+| Dependências | `ffmpeg`/`ffprobe` dentro do pacote; só internet (Edge TTS) é externa |
+| Idioma | interface e mensagens em pt-BR; sufixo de PDF com senha em inglês (E050) |
+
+Correções recomendadas antes do próximo envio, em ordem: E048 (abertura),
+E049 (espaço em disco), E051 (progresso), E050/E052 (mensagens).
 
 ## Próximos passos (backlog)
 

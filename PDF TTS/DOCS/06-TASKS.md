@@ -1,13 +1,13 @@
 # 06 — Tarefas
 
-> **Estado atual:** **T00–T20 concluídas.** Os dois livros estão montados e
+> **Estado atual:** **T00–T21 concluídas.** Os dois livros estão montados e
 > verificados; o **Pathway PDF TTS** está implementado, renomeado e empacotado;
 > o tutorial de download está em DOCS/13; o protocolo do repositório está em
 > DOCS/14; o suporte por e-mail inclui abrir, baixar e copiar o log.
-> Áudios em `output/MKT-120/` e `output/COM-150/`; app em
-> `dist/Pathway PDF TTS/Pathway PDF TTS.exe` (local, não versionado).
-> **Próximo passo:** ouvir as amostras/S01 e testar PDFs reais no app; OCR,
-> instalador e assinatura ficam no backlog.
+> A auditoria de entrega (T21) confirmou que o `.exe` portátil abre e converte;
+> achados abertos em E048–E052.
+> **Próximo passo:** T22 — corrigir E048–E052 (abertura lenta, aviso de disco,
+> mensagem em inglês, progresso da montagem, PDF escaneado).
 
 Este é o quadro vivo do projeto. Atualize o status ao final de cada tarefa.
 Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído · `[!]` bloqueado.
@@ -37,6 +37,8 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído · `[!]` bloqu
 | T18 | Protocolo permanente do repositório e lock reproduzível | `[x]` | `chore(repo): formaliza protocolo de continuidade e lock` |
 | T19 | Canal de suporte por e-mail na interface e no LEIA-ME | `[x]` | `feat(pathway-tts): canal de suporte por e-mail` |
 | T20 | Abrir, baixar e copiar o log no card de suporte | `[x]` | `feat(pathway-tts): acesso ao log para relato de bug` |
+| T21 | Auditoria do pacote para alunos (exe portátil, escaneado, disco, SmartScreen) | `[x]` | este commit |
+| T22 | Corrigir achados da auditoria: E048–E052 | `[ ]` | — |
 
 Tarefas opcionais no [`07-BACKLOG.md`](07-BACKLOG.md).
 
@@ -621,3 +623,4 @@ O link só abre o cliente de e-mail do usuário.
 | 2026-11-18 | T18 | Protocolo permanente em DOCS/14; AGENTS atualizado; lock de dependências e setup reproduzível; `temp/` ignorado. |
 | 2026-11-18 | T19 | Card e rodapé com e-mail de suporte; link no erro do job; LEIA-MEs e docs atualizados. |
 | 2026-11-18 | T20 | Botões Abrir/Baixar/Copiar log; endpoints com allowlist; teste de API; portáteis rebuildados. |
+| 2026-11-25 | T21 | Auditoria do pacote extraído em `%TEMP%\pdf-tts-probe`: exe abre (~25 s) e converte (4 págs → 181 s de áudio, 15,2 s, 5,76 MB); MKT 120 (113 págs): análise 11,4 s, 1.361 chunks, síntese 11,5 min, cache 565 MB. Achados E048–E052. ZIP de 19/11 = HEAD de `src`. |
