@@ -1,5 +1,32 @@
 # 12 — Aplicativo one-click (Pathway PDF TTS)
 
+## Pacote 0.3.1 (2026-11-26)
+
+Build feito com `packaging/build_python_portable.ps1` (empacotamento principal:
+`pythonw.exe` assinado pela Python Software Foundation como `Pathway PDF TTS.exe`):
+
+| Item | Valor |
+|---|---|
+| ZIP | `dist/Pathway-PDF-TTS-Windows.zip` — **131.109.370 bytes** (~131 MB) |
+| SHA-256 | `9d37bd36504f7522be0b1c91375eda620137b26d086801e7c4646a854e0dbad3` |
+| Assinatura do `.exe` | `Status: Valid` (Python Software Foundation, com carimbo de tempo) |
+
+Medições no ZIP extraído (`%LOCALAPPDATA%\Temp\pdf-tts-smoke-031b`), em quatro
+aberturas:
+
+| Medição | Resultado |
+|---|---|
+| Janela/splash visível | 0,37 s · 1,34 s · 1,41 s · 2,40 s |
+| `GET /api/health` 200 | 7,61 s · 11,26 s · 20,86 s |
+| Job de PDF com 4 páginas | `done` em 41 s; 10 arquivos; `completo.mp3` com 171,4 s |
+| `POST /api/cache/clean` | `{"freed_bytes":24713830,"freed_human":"23,6 MB"}` |
+| PDF com senha | HTTP 400 “Este PDF está protegido por senha…” (em pt-BR) |
+| Segunda instância | detecta a primeira e mostra aviso; não sobe outro servidor |
+
+A **primeira abertura logo após descompactar pode chegar a ~21 s**: o Windows
+Defender ainda está escaneando os 6.933 arquivos do pacote. Nas aberturas
+seguintes o health responde em 7–11 s. O job de 4 páginas leva ~41 s.
+
 ## Objetivo
 
 Permitir que uma pessoa **sem programação** coloque um PDF e gere os áudios com
@@ -93,7 +120,7 @@ capítulos automáticos, edição manual ou livro inteiro.
 
 | Método | Rota | Uso |
 |---|---|---|
-| GET | `/api/health` | `{"ok": true, "app": "pathway-pdf-tts", "version": "0.3.0"}` |
+| GET | `/api/health` | `{"ok": true, "app": "pathway-pdf-tts", "version": "0.3.1"}` |
 | GET | `/api/defaults` | Voz, ritmo, tamanho de bloco e perfil padrão. |
 | POST | `/api/analyze` | Multipart: `file`, `chapter_mode`, `chapter_size`, `profile`; salva upload e devolve `upload_id` + `discovery`. |
 | POST | `/api/reanalyze` | JSON `upload_id`, `profile`; refaz a detecção sem novo upload. |
@@ -299,7 +326,7 @@ os scripts de build são versionados; o executável é regenerado.
 | PDF sintético, `auto`/`all` | remove cabeçalho, número de página e URL |
 | PDF sintético, `raw` | mantém cabeçalho, número de página e URL |
 | Job sintético `raw` | 15 arquivos (MP3/M4B/SRT + completo + capa + JSON) |
-| `.exe` principal | health `pathway-pdf-tts` v0.3.0 |
+| `.exe` principal | health `pathway-pdf-tts` v0.3.1 |
 | ZIP principal extraído | abriu e respondeu ao health |
 | `run_hidden` (10 chamadas ffmpeg) | nenhum `cmd.exe`/`conhost.exe` novo |
 | PyInstaller | build OK, mas bloqueado nesta máquina pelo Smart App Control |

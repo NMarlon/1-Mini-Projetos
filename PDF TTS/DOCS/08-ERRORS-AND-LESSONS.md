@@ -553,6 +553,11 @@ antes da varredura.
 com `--health` e cronômetro a cada release.
 **Medido de novo (26/11):** 31 s de partida fria nos dois pacotes (health 200),
 env limpo; 2 s quando já há instância no ar.
+**Resolvido em 0.3.1 (26/11):** o launcher guarda a última porta em
+`cache/last-port.txt` e testa ela primeiro com timeout de 0,15 s, além de abrir
+uma splash imediata; medido no pacote 0.3.1, splash em 0,37 / 1,34 / 1,41 /
+2,40 s e health em 7,61 / 11,26 / 20,86 s (o pior caso foi a primeira abertura
+após descompactar, com o Defender escaneando 6.933 arquivos).
 
 ---
 
@@ -570,6 +575,11 @@ mostrar na UI; botão “Limpar cache”; apagar `work/` e `wav/` ao concluir,
 mantendo `state.db`.
 **Evitar:** prometer “1 GB por livro” sem medir `du -sh cache` depois de um job
 real.
+**Resolvido em 0.3.1 (26/11):** análise e criação do job exigem
+`0,5 GB + 20 MB × páginas` (mínimo 1 GB) e avisam com HTTP 507; há
+`POST /api/cache/clean` e o `cache/<projeto>/wav` é apagado ao concluir.
+Medido no pacote 0.3.1: a limpeza devolveu `freed_bytes=24713830`
+(“23,6 MB”).
 
 ---
 
@@ -583,6 +593,10 @@ segunda metade em inglês, exibida na faixa vermelha da UI, sem stack trace.
 **Solução:** pendente: mapear o erro para “Este PDF tem senha. Salve uma cópia
 sem senha e tente de novo.”
 **Evitar:** mensagem de erro da UI não deve depender do texto da exceção.
+**Resolvido em 0.3.1 (26/11):** `FileNotDecryptedError` (e variações de
+`password`/`not been decrypted`) passam por `_pdf_read_error` e viram “Este PDF
+está protegido por senha…”; medido no pacote 0.3.1, o analyze de um PDF com
+senha responde **HTTP 400** com a mensagem em pt-BR.
 
 ---
 
@@ -600,6 +614,10 @@ aparece **5/9 e congela**. Medido: preso em “montando 5/9” de 23:37 a 23:55
 (sem throttle na montagem) e “montando capítulo X de 9”.
 **Evitar:** testar progresso com job real de 8 seções, não só com PDF de 4
 páginas.
+**Resolvido em 0.3.1 (26/11):** `_should_update()` grava sempre na etapa
+`montando` (e quando a mensagem muda), então o contador avança a cada seção;
+evidência em `tests/test_jobs.py::test_should_update_throttles_synthesis_but_not_assembly`,
+dentro dos 76 testes verdes. Ainda falta medir num livro real de 8 seções.
 
 ---
 
@@ -619,6 +637,10 @@ aguarde o OCR.`
 remover o aviso duplicado.
 **Evitar:** registrar o texto medido na tela; o relatório anterior afirmou que o
 botão continuava ativo, e o código mostra o contrário.
+**Resolvido em 0.3.1 (26/11):** o `message` do job passou por `_friendly_error`,
+que devolve o `ValueError` sem o prefixo `ValueError:` (coberto por
+`tests/test_jobs.py::test_friendly_error_hides_network_traceback`). O banner
+duplicado da UI não foi tocado no T22 e segue como ajuste cosmético.
 
 ---
 
@@ -636,6 +658,9 @@ oferecer “continuar de onde parou” (o cache permite), (2) marcar o output co
 incompleto, (3) registrar no log a hora e o motivo do encerramento.
 **Evitar:** testar fechar a janela e desligar o app no meio de um job longo; hoje
 o trabalho perdido não é recuperado automaticamente.
+**Continua aberto em 0.3.1 (26/11):** ficou fora do escopo do T22 (que tratou
+E048–E052 e E054); o pacote 0.3.1 ainda não retoma a montagem interrompida nem
+marca o output como incompleto.
 
 ---
 
@@ -658,6 +683,10 @@ normalmente e a conversão de 4 páginas terminou em 20 s (job `d78ee2e434c9`,
 `_ensure_streams` e/ou passar `file=<log>` ao `tqdm`; nunca exibir `OSError` cru.
 **Evitar:** rodar job a partir de harness que fecha o pipe; testar sempre pelo
 `.exe` com `Start-Process` sem redirecionamento.
+**Resolvido em 0.3.1 (26/11):** `_ensure_streams()` testa `flush()` com
+`try/except (OSError, ValueError)` e substitui o stream quebrado pelo
+`logs/launcher.log`; no pacote 0.3.1 o job de 4 páginas terminou `done` em 41 s,
+sem `OSError`.
 
 ---
 
