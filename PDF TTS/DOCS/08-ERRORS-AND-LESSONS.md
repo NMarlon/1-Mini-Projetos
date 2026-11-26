@@ -551,6 +551,8 @@ todo da varredura.
 antes da varredura.
 **Evitar:** não usar timeout longo em laço de portas; medir tempo de abertura
 com `--health` e cronômetro a cada release.
+**Medido de novo (26/11):** 31 s de partida fria nos dois pacotes (health 200),
+env limpo; 2 s quando já há instância no ar.
 
 ---
 
@@ -559,6 +561,8 @@ com `--health` e cronômetro a cada release.
 **Sintoma:** 4 páginas geram **30 MB** em `cache/auto_*`; o MKT 120 (113
 páginas) chegou a **565 MB** em cache durante a montagem e nada é removido ao
 concluir. O único aviso é `free < 200 MB`, no upload.
+**Medição final (26/11, job completo de 1.499 chunks):** cache **2,4 GB**
+(`work` 1,8 GB + `wav` 557 MB) + saída **409 MB** — pico ≈ 2,8 GB por livro.
 **Causa:** não há limpeza de `cache/<projeto>/work` e `wav`; o `doctor` (mínimo
 3 GB) só existe na CLI e a interface não o consulta.
 **Solução:** pendente. Proposta: exigir no início `2 GB + 7 MB × páginas` e
@@ -571,10 +575,11 @@ real.
 
 ## E050 — Mensagem de PDF protegido em inglês
 
-**Sintoma:** `Não foi possível ler o PDF: Password-protected PDF: use o PDF sem
-senha.` — metade em inglês.
-**Causa:** o texto da exceção da biblioteca vai direto para o `detail` da API
-(`api.py`, tratamento do analyze).
+**Sintoma (medido 26/11):** `POST /api/analyze` responde **HTTP 400** com
+`{"detail":"Não foi possível ler o PDF: File has not been decrypted"}` — a
+segunda metade em inglês, exibida na faixa vermelha da UI, sem stack trace.
+**Causa:** o texto da `FileNotDecryptedError` do `pypdf` vai direto para o
+`detail` da API (`api.py`, tratamento do analyze).
 **Solução:** pendente: mapear o erro para “Este PDF tem senha. Salve uma cópia
 sem senha e tente de novo.”
 **Evitar:** mensagem de erro da UI não deve depender do texto da exceção.
@@ -587,22 +592,33 @@ sem senha e tente de novo.”
 `stage=montando current=1 total=9 message=S01` por mais de 10 minutos.
 **Causa:** o contador e a mensagem do job não são atualizados durante o
 `assemble`; só o índice inicial.
-**Solução:** pendente: atualizar `current`/`message` a cada seção concluída.
+**Causa medida (26/11):** `jobs.py` grava só quando `current % 5 == 0` e ignora
+mudança de mensagem com o mesmo `current` — na montagem o laço vai de 1 a 9, então
+aparece **5/9 e congela**. Medido: preso em “montando 5/9” de 23:37 a 23:55
+(18 min) num livro de 3 h 41 min.
+**Solução:** pendente: atualizar `current`/`message` a cada seção concluída
+(sem throttle na montagem) e “montando capítulo X de 9”.
 **Evitar:** testar progresso com job real de 8 seções, não só com PDF de 4
 páginas.
 
 ---
 
-## E052 — PDF escaneado: aviso certo, job falha com prefixo “ValueError:”
+## E052 — PDF escaneado: aviso certo, prefixo “ValueError:” só na API
 
-**Sintoma:** o analyze devolve os três avisos de PDF escaneado, mas o botão
-**Gerar áudios** continua ativo; o job falha em ~1 s com `ValueError: Este PDF
-não tem camada de texto usável (0 páginas com texto). Use um PDF com texto ou
-rode OCR.`
-**Causa:** a validação só acontece no build; a UI mostra `message` cru.
-**Solução:** pendente: desabilitar **Gerar** quando `text_pages=0` e remover o
-prefixo técnico na exibição.
-**Evitar:** testar PDF sem texto pelo app (interface), não só pela API.
+**Sintoma (medido 26/11):** o analyze devolve três avisos em português
+(“Este PDF não tem camada de texto…”, “Páginas sem texto: 1, 2, 3”, “Não
+identifiquei capítulos…”) e a UI mostra uma faixa vermelha extra (“Este PDF não
+tem texto extraível…”). O botão **Gerar áudios** fica **desabilitado**
+(`updateGenerateState()`, `app.js:173-175`, porque `text_pages=0`). Chamando a
+API direto, o job falha em ~1 s com `ValueError: Este PDF não tem camada de
+texto. A v1 não consegue narrar PDFs escaneados; use um PDF com texto ou
+aguarde o OCR.`
+**Causa:** a validação existe em dois pontos; o prefixo técnico vem do
+`str(exc)` no `message` do job.
+**Solução:** pendente (cosmético): esconder o prefixo técnico na exibição e
+remover o aviso duplicado.
+**Evitar:** registrar o texto medido na tela; o relatório anterior afirmou que o
+botão continuava ativo, e o código mostra o contrário.
 
 ---
 
@@ -620,6 +636,28 @@ oferecer “continuar de onde parou” (o cache permite), (2) marcar o output co
 incompleto, (3) registrar no log a hora e o motivo do encerramento.
 **Evitar:** testar fechar a janela e desligar o app no meio de um job longo; hoje
 o trabalho perdido não é recuperado automaticamente.
+
+---
+
+## E054 — `OSError 22` no tqdm quando o stdout herdado morre
+
+**Sintoma (medido 26/11):** job `8bd666267acd` falhou com
+`OSError: [Errno 22] Invalid argument` na criação do `tqdm`; a mensagem crua
+chegou ao `message` do job.
+**Pilha:** `build.py:130` (`tqdm(...)`) → `tqdm/std.py:447`
+(`getattr(sys.stdout, 'flush', lambda: None)()`).
+**Causa:** o app foi iniciado por um harness com `stdout` ligado a um pipe; o
+harness terminou e o pipe fechou, mas `sys.stdout` continuou não-`None`. O
+`_ensure_streams()` só substitui os streams quando eles são `None`, então o
+`flush()` do tqdm bateu num handle inválido.
+**Não é bug do aluno:** com o `.exe` aberto pelo Explorer (sem handles),
+`sys.stdout` é `None`, o launcher aponta para `logs/launcher.log`, o tqdm grava
+normalmente e a conversão de 4 páginas terminou em 20 s (job `d78ee2e434c9`,
+`grep -c OSError launcher.log` = 0).
+**Solução:** pendente (defensiva): testar `flush()` em `try/except` dentro de
+`_ensure_streams` e/ou passar `file=<log>` ao `tqdm`; nunca exibir `OSError` cru.
+**Evitar:** rodar job a partir de harness que fecha o pipe; testar sempre pelo
+`.exe` com `Start-Process` sem redirecionamento.
 
 ---
 

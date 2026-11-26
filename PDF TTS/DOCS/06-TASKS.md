@@ -5,9 +5,10 @@
 > o tutorial de download está em DOCS/13; o protocolo do repositório está em
 > DOCS/14; o suporte por e-mail inclui abrir, baixar e copiar o log.
 > A auditoria de entrega (T21) confirmou que o `.exe` portátil abre e converte;
-> achados abertos em E048–E052.
-> **Próximo passo:** T22 — corrigir E048–E052 (abertura lenta, aviso de disco,
-> mensagem em inglês, progresso da montagem, PDF escaneado).
+> achados abertos em E048–E054.
+> **Próximo passo:** T22 — corrigir E048–E054 (abertura lenta, aviso de disco,
+> mensagem em inglês, progresso da montagem, PDF escaneado, stream quebrado no
+> tqdm).
 
 Este é o quadro vivo do projeto. Atualize o status ao final de cada tarefa.
 Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído · `[!]` bloqueado.
@@ -38,7 +39,7 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído · `[!]` bloqu
 | T19 | Canal de suporte por e-mail na interface e no LEIA-ME | `[x]` | `feat(pathway-tts): canal de suporte por e-mail` |
 | T20 | Abrir, baixar e copiar o log no card de suporte | `[x]` | `feat(pathway-tts): acesso ao log para relato de bug` |
 | T21 | Auditoria do pacote para alunos (exe portátil, escaneado, disco, SmartScreen) | `[x]` | este commit |
-| T22 | Corrigir achados da auditoria: E048–E053 | `[ ]` | — |
+| T22 | Corrigir achados da auditoria: E048–E054 | `[ ]` | — |
 
 Tarefas opcionais no [`07-BACKLOG.md`](07-BACKLOG.md).
 
@@ -624,3 +625,5 @@ O link só abre o cliente de e-mail do usuário.
 | 2026-11-18 | T19 | Card e rodapé com e-mail de suporte; link no erro do job; LEIA-MEs e docs atualizados. |
 | 2026-11-18 | T20 | Botões Abrir/Baixar/Copiar log; endpoints com allowlist; teste de API; portáteis rebuildados. |
 | 2026-11-25 | T21 | Auditoria do pacote extraído em `%TEMP%\pdf-tts-probe`: exe abre (~25 s) e converte (4 págs → 181 s de áudio, 15,2 s, 5,76 MB); MKT 120 (113 págs): análise 11,4 s, 1.499 chunks, síntese 10,5 min, 3,40 h de áudio, cache 1,3 GB; montagem interrompida no S06 (E053). Achados E048–E053. ZIP de 19/11 = HEAD de `src`. |
+| 2026-11-26 | T21 | Fechamento da auditoria pelo caminho do aluno (`Start-Process`, sem console nem `PYTHONPATH`): health em 24,4 s, 4 págs convertidas em 20 s (5,6 MB, 181,2 s de áudio, 19 arquivos), `OSError 22` do tqdm **não** ocorre (E054, era o harness). Escaneado: 3 avisos + botão Gerar desabilitado; senha: HTTP 400 “File has not been decrypted”. ZIP contém `a0fccef` (hash de `api.py`, `app.js`, `index.html`, `style.css`, `LEIA-ME.txt` idêntico). Exe PSF `Status=Valid`; PyInstaller `NotSigned`. |
+| 2026-11-26 | T21 | Conversão **completa** do MKT 120 pelo pacote extraído (job `ce3eb42c2983`): 36 min 15 s, 1.499 chunks, 3 h 41 min 30 s de áudio, 409 MB em 31 arquivos, cache 2,4 GB; M4B completo 107,4 MB com 77 marcadores; sem internet falha em 111 s (d47a50b3e16a); progresso preso em 5/9 por 18 min (E051); 60 testes passam. Relatório: DOCS/15. |
