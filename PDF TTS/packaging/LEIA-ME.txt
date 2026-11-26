@@ -35,10 +35,18 @@ Importante
 Mantenha a janelinha "Pathway PDF TTS está rodando" aberta. Se você fechar essa
 janela, o navegador perde a conexão com o programa.
 
+Quando a tela mostrar "Montando áudio", o app ainda está juntando os capítulos.
+Isso pode levar vários minutos. NÃO feche a janela e não desligue o computador
+enquanto estiver escrito "Montando áudio".
+
 O que precisa
 -------------
 - Windows 10 ou 11.
-- Internet (o Edge TTS sintetiza o texto na nuvem).
+- Internet (o Edge TTS sintetiza o texto na nuvem). Sem internet, o app avisa e
+  não consegue gerar as vozes.
+- Cerca de 3 GB livres no disco. O app usa esse espaço durante a conversão e
+  depois libera parte dele; você também pode clicar em "Limpar cache" na tela
+  quando terminar.
 - Não é preciso instalar Python nem FFmpeg.
 - O app não abre janelas de prompt durante a conversão.
 
@@ -62,6 +70,9 @@ automaticamente.
 
 Problemas
 ---------
+- Se aparecer a tela azul do Windows "O Windows protegeu o computador"
+  (SmartScreen), clique em "Mais informações" e depois em "Executar assim
+  mesmo". O app é seguro e não pede senha nem instalador.
 - Se o Windows bloquear com "Uma política de Controle de Aplicativo bloqueou
   este arquivo", você está usando a versão PyInstaller (sem assinatura) em um
   PC com Smart App Control ativo. Use a versão principal, que usa o Python

@@ -6,9 +6,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+NETWORK_ERROR_MESSAGE = (
+    "Sem conexão com a internet. O app precisa de internet para gerar as vozes. "
+    "Verifique sua conexão e tente de novo."
+)
+
 
 class TTSBackendError(RuntimeError):
     """Falha permanente ao sintetizar um chunk."""
+
+
+class TTSNetworkError(TTSBackendError):
+    """Falha de conexão: não adianta repetir a tentativa."""
 
 
 @dataclass

@@ -13,28 +13,78 @@ import time
 import urllib.request
 import webbrowser
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from pdf_tts.config import ROOT
 
 APP_ID = "pathway-pdf-tts"
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.1"
+PORT_START = 8765
+PORT_END = 8795
+PORT_TIMEOUT = 0.15
+LAST_PORT_FILE = ROOT / "cache" / "last-port.txt"
 _LOG_HANDLE = None
 _CRASH_HANDLE = None
 _LOGGING_READY = False
 
 
+def _stream_ok(stream) -> bool:
+    if stream is None:
+        return False
+    try:
+        stream.flush()
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def _ensure_streams() -> None:
     """No .exe com --noconsole, sys.stdout/stderr são None; uvicorn exige streams."""
     global _LOG_HANDLE
-    if sys.stdout is not None and sys.stderr is not None:
+    if _stream_ok(sys.stdout) and _stream_ok(sys.stderr):
         return
     log_dir = ROOT / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    _LOG_HANDLE = (log_dir / "launcher.log").open("a", encoding="utf-8", buffering=1)
-    if sys.stdout is None:
+    if _LOG_HANDLE is None:
+        _LOG_HANDLE = (log_dir / "launcher.log").open("a", encoding="utf-8", buffering=1)
+    if not _stream_ok(sys.stdout):
         sys.stdout = _LOG_HANDLE
-    if sys.stderr is None:
+    if not _stream_ok(sys.stderr):
         sys.stderr = _LOG_HANDLE
+
+
+def _sanitize_environment() -> list[str]:
+    """Remove caminhos de terceiros que sequestram o pacote ``pdf_tts`` (B07)."""
+    raw_pythonpath = os.environ.get("PYTHONPATH", "")
+    path_entries = {
+        os.path.normcase(os.path.abspath(item))
+        for item in raw_pythonpath.split(os.pathsep)
+        if item.strip()
+    }
+
+    removed_env = []
+    for name in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"):
+        if os.environ.pop(name, None) is not None:
+            removed_env.append(name)
+
+    package_dir = Path(__file__).resolve().parent
+    kept: list[str] = []
+    for entry in sys.path:
+        if entry:
+            normalized = os.path.normcase(os.path.abspath(entry))
+            if normalized in path_entries:
+                continue
+        try:
+            candidate = (Path(entry or ".") / "pdf_tts").resolve()
+        except (OSError, RuntimeError):
+            kept.append(entry)
+            continue
+        if candidate.is_dir() and candidate != package_dir:
+            continue
+        kept.append(entry)
+    if len(kept) != len(sys.path):
+        sys.path[:] = kept
+    return removed_env
 
 
 def _configure_logging() -> None:
@@ -62,8 +112,8 @@ def _configure_logging() -> None:
     faulthandler.enable(_CRASH_HANDLE)
 
 
-def _free_port(start: int = 8765) -> int:
-    for port in range(start, start + 30):
+def _free_port(start: int = PORT_START) -> int:
+    for port in range(start, PORT_END + 1):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
@@ -74,7 +124,23 @@ def _free_port(start: int = 8765) -> int:
     raise RuntimeError("Não encontrei uma porta livre para a interface.")
 
 
-def _health(port: int, timeout: float = 0.8) -> dict:
+def _read_last_port() -> int | None:
+    try:
+        value = int(LAST_PORT_FILE.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+    return value if PORT_START <= value <= PORT_END else None
+
+
+def _write_last_port(port: int) -> None:
+    try:
+        LAST_PORT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LAST_PORT_FILE.write_text(f"{port}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _health(port: int, timeout: float = PORT_TIMEOUT) -> dict:
     url = f"http://127.0.0.1:{port}/api/health"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -86,17 +152,21 @@ def _health(port: int, timeout: float = 0.8) -> dict:
 
 
 def _find_existing_instance() -> int | None:
-    for port in range(8765, 8796):
+    last = _read_last_port()
+    candidates = ([last] if last is not None else []) + [
+        port for port in range(PORT_START, PORT_END + 1) if port != last
+    ]
+    for port in candidates:
         data = _health(port)
         if data.get("app") == APP_ID:
             return port
     return None
 
 
-def _wait_health(port: int, timeout: float = 30.0) -> bool:
+def _wait_health(port: int, timeout: float = 15.0) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if _health(port).get("ok"):
+        if _health(port, timeout=0.8).get("ok"):
             return True
         time.sleep(0.3)
     return False
@@ -142,34 +212,122 @@ def _show_existing_message(url: str) -> None:
     root.destroy()
 
 
+def _show_splash():
+    """Janela imediata de abertura; o Tk real só é criado no fim (B04)."""
+    try:
+        import tkinter as tk
+        from tkinter import ttk
+    except ImportError:
+        return None
+    root = tk.Tk()
+    root.title("Pathway PDF TTS")
+    root.geometry("480x160")
+    root.resizable(False, False)
+    root.configure(padx=22, pady=18)
+    label = ttk.Label(
+        root,
+        text="Abrindo o Pathway PDF TTS…",
+        font=("Segoe UI", 13, "bold"),
+        wraplength=430,
+    )
+    label.pack(anchor="w")
+    hint = ttk.Label(root, text="Procurando uma janela já aberta…", wraplength=430)
+    hint.pack(anchor="w", pady=(10, 0))
+    root.update_idletasks()
+    root.update()
+    return root, label, hint
+
+
+def _splash_message(splash, text: str) -> None:
+    if splash is None:
+        return
+    root, _label, hint = splash
+    try:
+        hint.configure(text=text)
+        root.update_idletasks()
+        root.update()
+    except Exception:  # noqa: BLE001 - janela já fechada
+        pass
+
+
+def _close_splash(splash) -> None:
+    if splash is None:
+        return
+    try:
+        splash[0].destroy()
+    except Exception:  # noqa: BLE001 - janela já fechada
+        pass
+
+
+def _splash_error(splash, text: str) -> None:
+    if splash is None:
+        print(text)
+        return
+    try:
+        import tkinter as tk  # noqa: F401 - mantém a janela viva
+        from tkinter import ttk
+    except ImportError:
+        print(text)
+        return
+    root, label, hint = splash
+    try:
+        label.configure(text=text, foreground="#b42318")
+        hint.configure(text="Feche esta janela e abra o programa novamente.")
+        ttk.Button(root, text="Fechar", command=root.destroy).pack(anchor="e", pady=(14, 0))
+        root.update_idletasks()
+        root.mainloop()
+    except Exception:  # noqa: BLE001 - janela já fechada
+        print(text)
+
+
 def run_gui() -> int:
     _ensure_streams()
     _configure_logging()
+    _sanitize_environment()
     logger = logging.getLogger("pdf_tts.launcher")
 
-    existing = _find_existing_instance()
-    if existing:
-        url = f"http://127.0.0.1:{existing}/"
-        logger.info("instância já aberta na porta %s", existing)
+    splash = _show_splash()
+    try:
+        existing = _find_existing_instance()
+        if existing:
+            url = f"http://127.0.0.1:{existing}/"
+            logger.info("instância já aberta na porta %s", existing)
+            _write_last_port(existing)
+            _close_splash(splash)
+            open_url(url)
+            _show_existing_message(url)
+            return 0
+
+        import uvicorn
+
+        _splash_message(splash, "Preparando o servidor…")
+        port = _free_port()
+        config = uvicorn.Config("pdf_tts.api:app", host="127.0.0.1", port=port, log_level="warning")
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, name="pathway-tts-server", daemon=True)
+        thread.start()
+        _write_last_port(port)
+        logger.info("servidor iniciado na porta %s", port)
+
+        url = f"http://127.0.0.1:{port}/"
+        _splash_message(splash, "Iniciando a interface. Isso pode levar alguns segundos…")
+        if not _wait_health(port):
+            logger.error("a interface não respondeu na porta %s", port)
+            _splash_error(
+                splash,
+                "Não foi possível iniciar a interface. Feche esta janela e abra o "
+                "programa novamente.",
+            )
+            return 1
+        _close_splash(splash)
         open_url(url)
-        _show_existing_message(url)
-        return 0
-
-    import uvicorn
-
-    port = _free_port()
-    config = uvicorn.Config("pdf_tts.api:app", host="127.0.0.1", port=port, log_level="warning")
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, name="pathway-tts-server", daemon=True)
-    thread.start()
-    logger.info("servidor iniciado na porta %s", port)
-
-    url = f"http://127.0.0.1:{port}/"
-    if not _wait_health(port):
-        logger.error("a interface não respondeu na porta %s", port)
-        print(f"Não foi possível iniciar a interface. Abra manualmente: {url}")
+    except Exception as exc:  # noqa: BLE001 - mostramos na janela em vez de sumir
+        logger.exception("falha ao abrir a interface")
+        _splash_error(
+            splash,
+            f"Não foi possível iniciar a interface.\n\n{exc}",
+        )
         return 1
-    open_url(url)
 
     try:
         import tkinter as tk

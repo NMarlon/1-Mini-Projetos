@@ -17,19 +17,28 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from pypdf.errors import FileNotDecryptedError
 from starlette.concurrency import run_in_threadpool
 
 from pdf_tts.config import ROOT, load_projects
 from pdf_tts.discover import Discovery, discover_pdf
-from pdf_tts.generic import ConvertOptions
+from pdf_tts.generic import ConvertOptions, cache_key_for_pdf
 from pdf_tts.jobs import JobManager
 
 logger = logging.getLogger("pdf_tts.api")
 
 APP_ID = "pathway-pdf-tts"
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.1"
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 UPLOAD_CHUNK = 1024 * 1024
+
+PASSWORD_MESSAGE = (
+    "Este PDF está protegido por senha. Remova a senha (ou salve uma cópia sem "
+    "proteção) e envie de novo."
+)
+
+MB = 1024 * 1024
+GB = 1024 * MB
 
 WEB_DIR = Path(__file__).parent / "web"
 UPLOAD_DIR = ROOT / "input" / "uploads"
@@ -75,6 +84,83 @@ def _valid_content_mode(mode: str) -> str:
     if mode not in {"auto", "all", "raw"}:
         raise HTTPException(status_code=400, detail="Modo de conteúdo inválido.")
     return mode
+
+
+def estimate_required_bytes(pages: int) -> int:
+    """Espaço aproximado para converter um livro de ``pages`` páginas.
+
+    A medição da auditoria deu ~2,8 GB de pico para 113 páginas. A regra
+    abaixo (0,5 GB + 20 MB/página, mínimo 1 GB) cobre esse caso com folga.
+    """
+    return max(GB, int(0.5 * GB) + 20 * MB * max(0, int(pages)))
+
+
+def _human_gb(value: int) -> str:
+    return f"{value / GB:.1f} GB".replace(".", ",")
+
+
+def _disk_free_bytes() -> int:
+    return shutil.disk_usage(ROOT).free
+
+
+def _check_disk_space(pages: int) -> None:
+    need = estimate_required_bytes(pages)
+    free = _disk_free_bytes()
+    if free < need:
+        raise HTTPException(
+            status_code=507,
+            detail=(
+                "Espaço em disco insuficiente. Este livro precisa de cerca de "
+                f"{_human_gb(need)} livres e há {_human_gb(free)}. "
+                "Libere espaço e tente de novo."
+            ),
+        )
+
+
+def _pdf_read_error(exc: BaseException, action: str = "ler") -> str:
+    text = str(exc)
+    lowered = text.lower()
+    if (
+        isinstance(exc, FileNotDecryptedError)
+        or "not been decrypted" in lowered
+        or "protegido por senha" in lowered
+        or "password" in lowered
+    ):
+        return PASSWORD_MESSAGE
+    return f"Não foi possível {action} o PDF: {text}"
+
+
+def _dir_size(path: Path) -> int:
+    total = 0
+    for item in path.rglob("*"):
+        try:
+            if item.is_file():
+                total += item.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def _clean_auto_caches(cache_root: Path, active_keys: set[str]) -> tuple[int, list[str]]:
+    """Apaga caches ``auto_*`` que não pertencem a um job em andamento."""
+    if not cache_root.exists():
+        return 0, []
+    freed = 0
+    removed: list[str] = []
+    for child in sorted(cache_root.iterdir()):
+        if not child.is_dir() or not child.name.startswith("auto_"):
+            continue
+        if child.name in active_keys:
+            continue
+        size = _dir_size(child)
+        try:
+            shutil.rmtree(child)
+        except OSError:
+            logger.warning("não foi possível apagar o cache %s", child)
+            continue
+        freed += size
+        removed.append(child.name)
+    return freed, removed
 
 
 def _fix_title(discovery: Discovery, original: str) -> None:
@@ -175,12 +261,7 @@ async def analyze(
     if not original.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Envie um arquivo PDF.")
     profile = _valid_profile(profile)
-    free = shutil.disk_usage(UPLOAD_DIR).free
-    if free < 200 * 1024 * 1024:
-        raise HTTPException(
-            status_code=507,
-            detail="Pouco espaço em disco para receber o PDF e gerar os áudios.",
-        )
+    _check_disk_space(0)
 
     upload_id = uuid.uuid4().hex[:12]
     target = UPLOAD_DIR / f"{upload_id}.pdf"
@@ -202,13 +283,14 @@ async def analyze(
             None,
             profile,
         )
+        _check_disk_space(discovery.total_pages)
     except HTTPException:
         target.unlink(missing_ok=True)
         raise
     except Exception as exc:  # noqa: BLE001 - devolvemos mensagem amigável
         target.unlink(missing_ok=True)
         logger.exception("falha ao analisar upload id=%s nome=%r", upload_id, original)
-        raise HTTPException(status_code=400, detail=f"Não foi possível ler o PDF: {exc}") from exc
+        raise HTTPException(status_code=400, detail=_pdf_read_error(exc)) from exc
 
     _fix_title(discovery, original)
     analysis_path = _write_analysis(upload_id, discovery, original)
@@ -250,7 +332,7 @@ async def reanalyze(request: ReanalyzeIn) -> dict[str, Any]:
         )
     except Exception as exc:  # noqa: BLE001
         logger.exception("falha na reanálise id=%s", request.upload_id)
-        raise HTTPException(status_code=400, detail=f"Não foi possível reler o PDF: {exc}") from exc
+        raise HTTPException(status_code=400, detail=_pdf_read_error(exc, "reler")) from exc
     _fix_title(discovery, original)
     _write_analysis(request.upload_id, discovery, original)
     logger.info(
@@ -271,6 +353,7 @@ def create_job(request: JobIn) -> dict[str, Any]:
     if not pdf_path.exists() or not analysis_path.exists():
         raise HTTPException(status_code=404, detail="Upload não encontrado; envie o PDF novamente.")
     discovery = Discovery.from_dict(json.loads(analysis_path.read_text(encoding="utf-8")))
+    _check_disk_space(discovery.total_pages)
     manual = None
     chapter_mode = request.chapter_mode
     if chapter_mode == "manual":
@@ -333,6 +416,26 @@ def list_jobs() -> dict[str, Any]:
             }
         )
     return {"jobs": jobs}
+
+
+@app.post("/api/cache/clean")
+def clean_cache() -> dict[str, Any]:
+    """Limpa caches de livros que não estão sendo convertidos agora."""
+    active_keys: set[str] = set()
+    for job in manager.list(10_000):
+        if job["status"] not in {"queued", "running"}:
+            continue
+        try:
+            active_keys.add(cache_key_for_pdf(Path(job["pdf_path"])))
+        except OSError:
+            continue
+    freed, removed = _clean_auto_caches(ROOT / "cache", active_keys)
+    logger.info("limpeza de cache: %d bytes em %d pasta(s)", freed, len(removed))
+    return {
+        "freed_bytes": freed,
+        "freed_human": _human_gb(freed),
+        "removed": removed,
+    }
 
 
 @app.post("/api/open-folder")

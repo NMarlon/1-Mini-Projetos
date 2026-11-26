@@ -722,6 +722,31 @@ async function copyLog() {
   }
 }
 
+async function cleanCache() {
+  const confirmed = confirm(
+    "Apagar o cache das conversões antigas?\n\n" +
+    "Os áudios prontos em output/ NÃO serão apagados. Só o cache usado para retomar conversões será limpo.",
+  );
+  if (!confirmed) return;
+  const buttons = document.querySelectorAll(".clean-cache");
+  for (const button of buttons) {
+    button.disabled = true;
+    button.textContent = "Limpando…";
+  }
+  try {
+    const data = await api("/api/cache/clean", { method: "POST" });
+    alert(`Liberados ${data.freed_human}.`);
+  } catch (error) {
+    if (error instanceof ConnectionError) setConnectionState(false);
+    alert(error.message);
+  } finally {
+    for (const button of buttons) {
+      button.disabled = false;
+      button.textContent = "Limpar cache";
+    }
+  }
+}
+
 function setupDropzone() {
   const drop = $("dropzone");
   const input = $("fileInput");
@@ -773,6 +798,9 @@ function init() {
   });
   $("generate").addEventListener("click", generate);
   $("copyLog").addEventListener("click", copyLog);
+  for (const button of document.querySelectorAll(".clean-cache")) {
+    button.addEventListener("click", cleanCache);
+  }
   applyRecipe();
   state.healthTimer = setInterval(checkHealth, 5000);
 }

@@ -823,7 +823,13 @@ def run_assemble_project(
     results: list[LessonAudio] = []
     for index, (lesson_path, data) in enumerate(loaded, start=1):
         print(f"[assemble] {project.key} {data['lesson_id']}…")
-        _notify(progress_cb, "montando", index, len(loaded) + 1, data["lesson_id"])
+        _notify(
+            progress_cb,
+            "montando",
+            index,
+            len(loaded) + 1,
+            f"montando capítulo {index} de {len(loaded)}",
+        )
         track = f"{index}/{len(loaded)}"
         result = assemble_lesson(
             project,
@@ -846,7 +852,7 @@ def run_assemble_project(
     total_duration = sum(result.duration for result in results)
     if not lesson:
         print("[assemble] livro completo…")
-        _notify(progress_cb, "montando", len(loaded), len(loaded) + 1, "livro completo")
+        _notify(progress_cb, "montando", len(loaded), len(loaded) + 1, "montando o livro completo")
         total_duration, full_files = _assemble_full_book(project, results, output_dir, work_dir, cover)
     manifest = _write_manifest(project, results, total_duration, full_files)
     _write_output_readme(project, results, total_duration)

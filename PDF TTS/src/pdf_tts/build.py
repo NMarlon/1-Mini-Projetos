@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,7 @@ from tqdm import tqdm
 from pdf_tts.audio import validate_audio
 from pdf_tts.config import ROOT, ProjectConfig, load_projects, resolve_projects
 from pdf_tts.state import StateStore
+from pdf_tts.tts.base import NETWORK_ERROR_MESSAGE, TTSNetworkError
 from pdf_tts.tts.edge import EdgeBackend
 
 SAMPLE_TEXT = (
@@ -119,6 +121,42 @@ def _notify(callback: ProgressCallback | None, stage: str, current: int, total: 
         callback(stage, current, total, message)
 
 
+def _progress_stream() -> Any | None:
+    """Devolve o stderr se ele puder ser usado pelo tqdm.
+
+    Em alguns harnesses o stream existe mas o handle já morreu (E054); testar
+    o flush evita o OSError 22 na criação da barra.
+    """
+    stream = sys.stderr
+    if stream is None:
+        return None
+    try:
+        stream.flush()
+    except (OSError, ValueError):
+        return None
+    return stream
+
+
+def _make_progress(total: int, desc: str):
+    stream = _progress_stream()
+    return tqdm(
+        total=total,
+        desc=desc,
+        unit="chunk",
+        file=stream,
+        disable=stream is None,
+    )
+
+
+def _advance_progress(progress, ok: int, fail: int) -> None:
+    try:
+        progress.update(1)
+        progress.set_postfix(ok=ok, fail=fail)
+    except (OSError, ValueError):
+        # A barra é só conforto; nunca deve derrubar a conversão.
+        pass
+
+
 async def _synthesize_unique(
     backend: EdgeBackend,
     state: StateStore,
@@ -127,7 +165,7 @@ async def _synthesize_unique(
     progress_cb: ProgressCallback | None = None,
 ) -> list[tuple[str, str | None, bool, str | None]]:
     total = len(unique)
-    progress = tqdm(total=total, desc=f"sintetizando {backend.voice}", unit="chunk")
+    progress = _make_progress(total, f"sintetizando {backend.voice}")
     results: list[tuple[str, str | None, bool, str | None]] = []
 
     async def worker(key: str, item: dict[str, Any]) -> None:
@@ -143,21 +181,30 @@ async def _synthesize_unique(
                 result.attempts,
             )
             results.append((key, str(result.path), result.cached, None))
+        except TTSNetworkError:
+            raise
+        except OSError as exc:
+            # O backend só levanta OSError de rede (socket/aiohttp); não faz
+            # sentido continuar tentando os outros chunks.
+            raise TTSNetworkError(NETWORK_ERROR_MESSAGE) from exc
         except Exception as exc:  # noqa: BLE001 - reportamos e continuamos
             state.mark_failed(key, item["lesson_id"], item["chunk_id"], str(exc), 0)
             results.append((key, None, False, f"{type(exc).__name__}: {exc}"))
         finally:
-            progress.update(1)
-            progress.set_postfix(
-                ok=sum(1 for item in results if item[3] is None),
-                fail=sum(1 for item in results if item[3] is not None),
+            _advance_progress(
+                progress,
+                sum(1 for item in results if item[3] is None),
+                sum(1 for item in results if item[3] is not None),
             )
             _notify(progress_cb, "sintetizando", len(results), total, item["chunk_id"])
 
     try:
         await asyncio.gather(*(worker(key, item) for key, item in unique.items()))
     finally:
-        progress.close()
+        try:
+            progress.close()
+        except (OSError, ValueError):
+            pass
     return results
 
 

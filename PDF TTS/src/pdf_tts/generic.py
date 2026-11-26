@@ -54,6 +54,16 @@ def _notify(callback: ProgressCallback | None, stage: str, current: int, total: 
         callback(stage, current, total, message)
 
 
+def cache_key_for_pdf(pdf_path: Path) -> str:
+    """Chave de cache do projeto, sem depender de o PDF ainda existir no job."""
+    pdf_path = Path(pdf_path)
+    stat = pdf_path.stat()
+    digest = hashlib.sha1(
+        f"{pdf_path.resolve()}|{stat.st_size}|{stat.st_mtime}".encode()
+    ).hexdigest()[:10]
+    return f"auto_{digest}"
+
+
 def make_project(
     pdf_path: Path,
     discovery: Discovery,
@@ -71,11 +81,9 @@ def make_project(
         "references": options.content_mode in {"all", "raw"},
     }
 
-    digest = hashlib.sha1(
-        f"{pdf_path.resolve()}|{pdf_path.stat().st_size}|{pdf_path.stat().st_mtime}".encode()
-    ).hexdigest()[:10]
-    key = f"auto_{digest}"
+    key = cache_key_for_pdf(pdf_path)
     base_slug = slugify(discovery.title or pdf_path.stem)
+    digest = key.removeprefix("auto_")
     slug = f"AUTO-{base_slug}-{digest[:4]}"
 
     weeks = tuple(
@@ -229,7 +237,7 @@ def convert_pdf(
         progress_cb=progress_cb,
     )
     if code:
-        raise RuntimeError("A síntese ou a montagem falhou; veja o log e use --resume.")
+        raise RuntimeError("A síntese ou a montagem falhou. Tente novamente.")
 
     code = run_verify_project(
         project,

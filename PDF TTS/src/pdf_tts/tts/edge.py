@@ -13,7 +13,12 @@ from pathlib import Path
 import edge_tts
 
 from pdf_tts.audio import sanitize_component, validate_audio
-from pdf_tts.tts.base import SynthesisResult, TTSBackendError
+from pdf_tts.tts.base import (
+    NETWORK_ERROR_MESSAGE,
+    SynthesisResult,
+    TTSBackendError,
+    TTSNetworkError,
+)
 
 logger = logging.getLogger("pdf_tts.edge")
 
@@ -107,23 +112,38 @@ class EdgeBackend:
 
         if self._abort:
             raise TTSBackendError(
-                "síntese abortada após falhas consecutivas; verifique a conexão e rode --resume"
+                "síntese abortada após falhas consecutivas; verifique a conexão e tente de novo"
             )
 
         async with self._semaphore:
             last_error: Exception | None = None
             for attempt in range(1, self.retries + 1):
                 tmp = path.with_name(f"{path.stem}.{random.randint(100000, 999999)}.part")
+                communicate = edge_tts.Communicate(
+                    text,
+                    self.voice,
+                    rate=self.rate,
+                    volume=self.volume,
+                    pitch=self.pitch,
+                    proxy=self.proxy,
+                )
                 try:
-                    communicate = edge_tts.Communicate(
-                        text,
-                        self.voice,
-                        rate=self.rate,
-                        volume=self.volume,
-                        pitch=self.pitch,
-                        proxy=self.proxy,
-                    )
                     await asyncio.wait_for(communicate.save(str(tmp)), timeout=self.timeout)
+                except (TimeoutError, OSError) as exc:
+                    # Sem rede, o aiohttp/socket levanta OSError (gaierror,
+                    # ClientConnectorError, etc.). Repetir só faria o aluno
+                    # esperar minutos; falhamos na hora.
+                    tmp.unlink(missing_ok=True)
+                    self._abort = True
+                    logger.warning(
+                        "sem conexão com o Edge TTS (tentativa %d/%d): %s: %s",
+                        attempt,
+                        self.retries,
+                        type(exc).__name__,
+                        exc,
+                    )
+                    raise TTSNetworkError(NETWORK_ERROR_MESSAGE) from exc
+                try:
                     valid, duration, reason = validate_audio(tmp)
                     if not valid:
                         raise TTSBackendError(f"áudio inválido: {reason}")
