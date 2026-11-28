@@ -50,6 +50,8 @@ FOLGA_TITULO_IN = 0.80        # topo do título 160 px sob a base; bolha (104 px
 EIXO_MIN = 0.0                # notas do Marlon: 0..10
 EIXO_MAX = 10.0
 EIXO_CENTRO = (EIXO_MIN + EIXO_MAX) / 2.0
+EIXO_EXT_H = 0.8              # setas horizontais de -0,8 a 10,8 (ponta fora da bolha)
+FOLGA_ROTULO_H_PX = 20.0      # folga entre a ponta horizontal e o rótulo do polo
 DIAMETRO_UNIDADES = 2.0       # 20% da largura do eixo, como no gabarito
 RAIO_UNIDADES = DIAMETRO_UNIDADES / 2.0
 LIMITE_VIZINHO = 2.6          # 1,3 x diâmetro
@@ -76,15 +78,17 @@ TAM_POLO = 13.0
 TAM_NOME = 11.0
 TAM_NOME_MIN = 8.0
 
-# Camadas: as bolhas ficam no fundo, os eixos (e as 4 setas) sempre por cima,
-# os nomes acima de tudo — com halo branco para o traço do eixo não cortar a
-# leitura. Rótulos de polo e título também acima das bolhas.
-ZORDER_BOLHA = 2
-ZORDER_EIXO = 3
-ZORDER_NOME = 4
-ZORDER_ROTULO = 5
+# Camadas: bolhas em zorder 3; o eixo em zorder 4, desenhado por cima mas só
+# nos trechos fora dos discos (_intervalos_visiveis). O efeito é o pedido — o
+# traço some atrás do disco — e o contorno branco de 2 pt não abre vão na linha
+# onde uma bolha tangencia o eixo (02 e 05). Nomes acima de tudo, com halo
+# branco; rótulos de polo e título também acima das bolhas.
+ZORDER_BOLHA = 3
+ZORDER_EIXO = 4
+ZORDER_NOME = 5
+ZORDER_ROTULO = 6
 
-HALO_NOME_PT = 3.0            # contorno branco do nome (com o eixo passando por trás)
+HALO_NOME_PT = 3.0            # contorno branco do nome (o eixo não o corta mais)
 CONTORNO_BOLHA_PT = 2.0       # separa bolhas sobrepostas (03 e 05)
 
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -296,6 +300,106 @@ def _layout_rotulos(mapa: dict, diametro_pt_base: float) -> tuple[list[tuple[flo
     return posicoes, rotulos
 
 
+def _intervalos_visiveis(
+    posicoes: list[tuple[float, float]], raios: list[float], horizontal: bool
+) -> list[tuple[float, float]]:
+    """Trechos do eixo horizontal/vertical que ficam fora de todos os discos.
+
+    O eixo é desenhado por cima das bolhas mas só nos trechos visíveis: dentro
+    do disco não há traço, então o disco fica limpo e o contorno branco não é
+    cortado. No ponto em que uma bolha tangencia o eixo (mapas 02 e 05) o corte
+    tem largura zero e a linha continua inteira.
+    """
+    if horizontal:
+        inicio = EIXO_MIN - EIXO_EXT_H
+        fim = EIXO_MAX + EIXO_EXT_H
+        dados = [(x, abs(y - EIXO_CENTRO), raio) for (x, y), raio in zip(posicoes, raios)]
+    else:
+        inicio, fim = EIXO_MIN, EIXO_MAX
+        dados = [(y, abs(x - EIXO_CENTRO), raio) for (x, y), raio in zip(posicoes, raios)]
+
+    cortes = []
+    for ao_longo, distancia, raio in dados:
+        if distancia < raio:
+            meia = (raio * raio - distancia * distancia) ** 0.5
+            cortes.append((max(inicio, ao_longo - meia), min(fim, ao_longo + meia)))
+    cortes.sort()
+
+    intervalos: list[tuple[float, float]] = []
+    atual = inicio
+    for a, b in cortes:
+        if b <= atual:
+            continue
+        if a > atual:
+            intervalos.append((atual, a))
+        atual = max(atual, b)
+    if atual < fim:
+        intervalos.append((atual, fim))
+    return intervalos
+
+
+def _desenhar_eixos(
+    eixo, posicoes: list[tuple[float, float]], raios: list[float]
+) -> None:
+    """Dois eixos pretos com seta nas quatro pontas, cortados nos discos.
+
+    O horizontal vai de -0,8 a 10,8 (a ponta fica 83 px além do 0 e do 10,
+    longe da bolha que encosta na borda); o vertical continua 0..10, porque
+    nenhuma bolha chega perto das pontas dele. O cruzamento continua em (5,5).
+    Ponta medida em 71 px (6,8% do eixo de 1040 px), haste fina de 1,8 pt.
+
+    Cada trecho é desenhado como seta quando tem ponta; trechos do meio, que
+    não teriam ponta, saem como linha simples.
+    """
+    for horizontal in (True, False):
+        intervalos = _intervalos_visiveis(posicoes, raios, horizontal)
+        for indice, (a, b) in enumerate(intervalos):
+            primeiro = indice == 0
+            ultimo = indice == len(intervalos) - 1
+            if primeiro and ultimo:
+                estilo = "<|-|>"
+            elif primeiro:
+                estilo = "<|-"
+            elif ultimo:
+                estilo = "-|>"
+            else:
+                estilo = None
+
+            if horizontal:
+                inicio, fim = (a, EIXO_CENTRO), (b, EIXO_CENTRO)
+            else:
+                inicio, fim = (EIXO_CENTRO, a), (EIXO_CENTRO, b)
+
+            if estilo is None:
+                eixo.plot(
+                    [inicio[0], fim[0]],
+                    [inicio[1], fim[1]],
+                    color=COR_EIXO,
+                    linewidth=1.8,
+                    solid_capstyle="butt",
+                    clip_on=False,
+                    zorder=ZORDER_EIXO,
+                )
+                continue
+
+            eixo.add_patch(
+                FancyArrowPatch(
+                    inicio,
+                    fim,
+                    arrowstyle=f"{estilo},head_length=0.4,head_width=0.12",
+                    mutation_scale=56,
+                    linewidth=1.8,
+                    color=COR_EIXO,
+                    shrinkA=0,
+                    shrinkB=0,
+                    joinstyle="miter",
+                    capstyle="butt",
+                    clip_on=False,
+                    zorder=ZORDER_EIXO,
+                )
+            )
+
+
 def _construir(mapa: dict) -> dict:
     fig = plt.figure(figsize=(FIG_LARGURA_IN, FIG_ALTURA_IN), dpi=DPI, facecolor="white")
     retangulo = [
@@ -310,34 +414,14 @@ def _construir(mapa: dict) -> dict:
     eixo.set_aspect("equal")
     eixo.set_axis_off()
 
-    # Dois eixos pretos com seta nas quatro pontas, de 0 a 10 passando pelo 5.
-    # Ponta medida em 71 px (6,8% do eixo de 1040 px), haste fina de 1,8 pt.
-    for inicio, fim in (
-        ((EIXO_MIN, EIXO_CENTRO), (EIXO_MAX, EIXO_CENTRO)),
-        ((EIXO_CENTRO, EIXO_MIN), (EIXO_CENTRO, EIXO_MAX)),
-    ):
-        eixo.add_patch(
-            FancyArrowPatch(
-                inicio,
-                fim,
-                arrowstyle="<|-|>,head_length=0.4,head_width=0.12",
-                mutation_scale=56,
-                linewidth=1.8,
-                color=COR_EIXO,
-                shrinkA=0,
-                shrinkB=0,
-                joinstyle="miter",
-                capstyle="butt",
-                clip_on=False,
-                zorder=ZORDER_EIXO,
-            )
-        )
-
     diametro_pt_base = DIAMETRO_UNIDADES / (EIXO_MAX - EIXO_MIN) * LADO_IN * 72.0
     posicoes, rotulos = _layout_rotulos(mapa, diametro_pt_base)
+    raios = [RAIO_UNIDADES * float(ponto.get("tamanho", 1.0)) for ponto in mapa["pontos"]]
+    _desenhar_eixos(eixo, posicoes, raios)
 
-    # Primeiro todas as bolhas, no fundo (zorder 2): os eixos passam por cima e
-    # as 4 pontas nunca somem. O contorno branco fino separa bolhas sobrepostas.
+    # Depois as bolhas (zorder 3). O eixo deixa livre o disco inteiro, então a
+    # bolha aparece limpa, sem traço atravessando o nome. O contorno branco fino
+    # separa bolhas sobrepostas.
     for indice, ponto in enumerate(mapa["pontos"]):
         tamanho = float(ponto.get("tamanho", 1.0))
         diametro_pt = diametro_pt_base * tamanho
@@ -372,10 +456,15 @@ def _construir(mapa: dict) -> dict:
             zorder=ZORDER_NOME,
         )
 
-    # Rótulos dos polos, fora das pontas das setas.
+    # Rótulos dos polos, fora das pontas das setas. Os horizontais andam para
+    # logo depois das novas pontas (folga de 20 px); os verticais não mudam.
+    px_por_unidade = LADO_IN * DPI / (EIXO_MAX - EIXO_MIN)
+    folga_rotulo_h = FOLGA_ROTULO_H_PX / px_por_unidade
+    x_polo_neg = (EIXO_MIN - EIXO_EXT_H - folga_rotulo_h) / (EIXO_MAX - EIXO_MIN)
+    x_polo_pos = (EIXO_MAX + EIXO_EXT_H + folga_rotulo_h) / (EIXO_MAX - EIXO_MIN)
     definicoes_polos = [
-        (mapa["horizontal"]["negativo"], -0.008, 0.5, "right", "center"),
-        (mapa["horizontal"]["positivo"], 1.008, 0.5, "left", "center"),
+        (mapa["horizontal"]["negativo"], x_polo_neg, 0.5, "right", "center"),
+        (mapa["horizontal"]["positivo"], x_polo_pos, 0.5, "left", "center"),
         (mapa["vertical"]["positivo"], 0.5, 1.008, "center", "bottom"),
         (mapa["vertical"]["negativo"], 0.5, -0.008, "center", "top"),
     ]

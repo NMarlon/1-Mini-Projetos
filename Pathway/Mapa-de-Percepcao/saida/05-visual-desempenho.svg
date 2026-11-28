@@ -83,17 +83,17 @@ z
     </g>
    </g>
    <g id="patch_2">
-    <path d="M 247.932092 284.4 
-Q 432 284.4 616.067908 284.4 
+    <path d="M 217.980092 284.4 
+Q 432 284.4 646.019908 284.4 
 " style="fill: none; stroke: #000000; stroke-width: 1.8; stroke-linejoin: miter"/>
-    <path d="M 270.332092 291.12 
-L 247.932092 284.4 
-L 270.332092 277.68 
+    <path d="M 240.380092 291.12 
+L 217.980092 284.4 
+L 240.380092 277.68 
 z
 " style="stroke: #000000; stroke-width: 1.8; stroke-linejoin: miter"/>
-    <path d="M 593.667908 277.68 
-L 616.067908 284.4 
-L 593.667908 291.12 
+    <path d="M 623.619908 277.68 
+L 646.019908 284.4 
+L 623.619908 291.12 
 z
 " style="stroke: #000000; stroke-width: 1.8; stroke-linejoin: miter"/>
    </g>
@@ -1140,7 +1140,7 @@ z
    </g>
    <g id="text_4">
     <!-- Visual Fraco -->
-    <g transform="translate(152.896987 287.777461) scale(0.13 -0.13)">
+    <g transform="translate(118.740187 287.777461) scale(0.13 -0.13)">
      <defs>
       <path id="DejaVuSans-Bold-39" d="M 31 4666 
 L 1241 4666 
@@ -1349,7 +1349,7 @@ z
    </g>
    <g id="text_5">
     <!-- Visual Forte -->
-    <g transform="translate(622.1952 287.777461) scale(0.13 -0.13)">
+    <g transform="translate(656.352 287.777461) scale(0.13 -0.13)">
      <defs>
       <path id="DejaVuSans-Bold-57" d="M 1759 4494 
 L 1759 3500 
