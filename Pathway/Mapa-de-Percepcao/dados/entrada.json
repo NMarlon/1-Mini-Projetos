@@ -1,31 +1,35 @@
 {
   "mapas": [
     {
-      "id": "01-preco-qualidade",
-      "titulo": "Mapa de Percepção de Preço vs. Qualidade",
+      "id": "01-qualidade-preco",
+      "titulo": "Mapa de Percepção de Qualidade vs. Preço",
       "horizontal": {
         "negativo": "Qualidade Baixa",
         "positivo": "Qualidade Alta"
       },
       "vertical": {
         "negativo": "Preço Baixo",
-        "positivo": "Preço Alto"
+        "positivo": "Preço Alto",
+        "inverter": true
       },
       "pontos": [
         {
-          "nome": "Empresa A",
+          "nome": "FileFuse",
+          "x": 8,
+          "y": 10,
+          "cor": "#8ED7F3"
+        },
+        {
+          "nome": "Cores com Dicas",
+          "x": 6,
+          "y": 8,
+          "cor": "#F7B99C"
+        },
+        {
+          "nome": "MitAi",
           "x": 7,
-          "y": 7
-        },
-        {
-          "nome": "Empresa C",
-          "x": -3,
-          "y": 3
-        },
-        {
-          "nome": "Empresa B",
-          "x": -8,
-          "y": -8
+          "y": 5,
+          "cor": "#CBA3E9"
         }
       ]
     },
@@ -38,71 +42,37 @@
       },
       "vertical": {
         "negativo": "Preço Baixo",
-        "positivo": "Preço Alto"
+        "positivo": "Preço Alto",
+        "inverter": true
       },
       "pontos": [
         {
-          "nome": "Empresa A",
-          "x": -4.0,
-          "y": -5.0
+          "nome": "FileFuse",
+          "x": 10,
+          "y": 10,
+          "cor": "#8ED7F3"
         },
         {
-          "nome": "Empresa B",
-          "x": 4.3,
-          "y": 3.2
+          "nome": "Cores com Dicas",
+          "x": 4,
+          "y": 6,
+          "cor": "#F7B99C"
         },
         {
-          "nome": "Empresa C",
-          "x": 7.1,
-          "y": -7.4
-        },
-        {
-          "nome": "Empresa D",
-          "x": -5.9,
-          "y": 4.1
+          "nome": "MitAi",
+          "x": 9,
+          "y": 5,
+          "cor": "#CBA3E9"
         }
       ]
     },
     {
-      "id": "03-preco-desempenho",
-      "titulo": "Mapa de Percepção de Preço vs. Desempenho",
-      "horizontal": {
-        "negativo": "Preço Baixo",
-        "positivo": "Preço Alto"
-      },
-      "vertical": {
-        "negativo": "Desempenho Baixo",
-        "positivo": "Desempenho Alto"
-      },
-      "pontos": [
-        {
-          "nome": "Empresa A",
-          "x": 6.2,
-          "y": 5.0
-        },
-        {
-          "nome": "Empresa B",
-          "x": -3.3,
-          "y": -4.2
-        },
-        {
-          "nome": "Empresa C",
-          "x": 6.8,
-          "y": -3.3
-        },
-        {
-          "nome": "Empresa D",
-          "x": -8.8,
-          "y": 4.0
-        }
-      ]
-    },
-    {
-      "id": "04-preco-seguranca",
+      "id": "03-preco-seguranca",
       "titulo": "Mapa de Percepção de Preço vs. Segurança e Confiabilidade",
       "horizontal": {
         "negativo": "Preço Baixo",
-        "positivo": "Preço Alto"
+        "positivo": "Preço Alto",
+        "inverter": true
       },
       "vertical": {
         "negativo": "Segurança Baixa",
@@ -110,29 +80,27 @@
       },
       "pontos": [
         {
-          "nome": "Empresa A",
-          "x": 6.8,
-          "y": -4.3
+          "nome": "FileFuse",
+          "x": 10,
+          "y": 8,
+          "cor": "#8ED7F3"
         },
         {
-          "nome": "Empresa B",
-          "x": 7.4,
-          "y": 6.7
+          "nome": "Cores com Dicas",
+          "x": 10,
+          "y": 9,
+          "cor": "#F7B99C"
         },
         {
-          "nome": "Empresa C",
-          "x": -9.0,
-          "y": -3.2
-        },
-        {
-          "nome": "Empresa D",
-          "x": -8.6,
-          "y": 7.7
+          "nome": "MitAi",
+          "x": 9,
+          "y": 5,
+          "cor": "#CBA3E9"
         }
       ]
     },
     {
-      "id": "05-utilidade-funcoes",
+      "id": "04-utilidade-funcoes",
       "titulo": "Mapa de Percepção de Utilidade Gratuita vs. Funções Pagas",
       "horizontal": {
         "negativo": "Utilidade Gratuita Baixa",
@@ -144,29 +112,27 @@
       },
       "pontos": [
         {
-          "nome": "Empresa A",
-          "x": 6.8,
-          "y": 6.0
+          "nome": "FileFuse",
+          "x": 10,
+          "y": 10,
+          "cor": "#8ED7F3"
         },
         {
-          "nome": "Empresa B",
-          "x": -7.8,
-          "y": 4.7
+          "nome": "Cores com Dicas",
+          "x": 9,
+          "y": 3,
+          "cor": "#F7B99C"
         },
         {
-          "nome": "Empresa C",
-          "x": 4.8,
-          "y": -6.7
-        },
-        {
-          "nome": "Empresa D",
-          "x": -5.4,
-          "y": -3.4
+          "nome": "MitAi",
+          "x": 7,
+          "y": 9,
+          "cor": "#CBA3E9"
         }
       ]
     },
     {
-      "id": "06-visual-desempenho",
+      "id": "05-visual-desempenho",
       "titulo": "Mapa de Percepção de Visual vs. Desempenho",
       "horizontal": {
         "negativo": "Visual Fraco",
@@ -178,24 +144,22 @@
       },
       "pontos": [
         {
-          "nome": "Empresa A",
-          "x": -6.8,
-          "y": -5.0
+          "nome": "FileFuse",
+          "x": 9,
+          "y": 8,
+          "cor": "#8ED7F3"
         },
         {
-          "nome": "Empresa B",
-          "x": -4.9,
-          "y": 7.3
+          "nome": "Cores com Dicas",
+          "x": 6,
+          "y": 7,
+          "cor": "#F7B99C"
         },
         {
-          "nome": "Empresa C",
-          "x": 6.5,
-          "y": -7.7
-        },
-        {
-          "nome": "Empresa D",
-          "x": 4.1,
-          "y": 3.1
+          "nome": "MitAi",
+          "x": 8,
+          "y": 7,
+          "cor": "#CBA3E9"
         }
       ]
     }

@@ -41,11 +41,14 @@ FIG_ALTURA_IN = 8.0           # 2400x1600 px a 200 dpi (3:2, como o gabarito)
 DPI = 200
 LADO_IN = 6.0                 # lado do quadrado de dados (aspect igual) = 1200 px
 FOLGA_BASE_IN = 1.0           # base do quadrado acima do rodapé; 1,0 in sobra no topo
-FOLGA_TITULO_IN = 0.34        # topo do título abaixo da base do quadrado
-LIMITE = 10.5                 # área de dados: -10.5..+10.5
-PONTA = 10.4                  # ponta das setas (unidades de dados)
-DIAMETRO_UNIDADES = 4.6       # diâmetro padrão da bolha (~22% do eixo)
-ARCO = DIAMETRO_UNIDADES / 2.0
+FOLGA_TITULO_IN = 0.39        # topo do título abaixo da base do quadrado
+EIXO_MIN = 0.0                # notas do Marlon: 0..10
+EIXO_MAX = 10.0
+EIXO_CENTRO = (EIXO_MIN + EIXO_MAX) / 2.0
+DIAMETRO_UNIDADES = 2.0       # 20% da largura do eixo, como no gabarito
+RAIO_UNIDADES = DIAMETRO_UNIDADES / 2.0
+LIMITE_VIZINHO = 2.6          # 1,3 x diâmetro
+DESLOCAMENTO_MAX = 0.45       # deslocamento máximo do nome (unidades)
 
 # --- Estilo ----------------------------------------------------------------
 
@@ -66,6 +69,7 @@ FONTE = "DejaVu Sans"
 TAM_TITULO = 20.0
 TAM_POLO = 13.0
 TAM_NOME = 11.0
+TAM_NOME_MIN = 8.0
 
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -125,6 +129,11 @@ def _carregar(caminho: Path) -> list[dict]:
                     isinstance(rotulos.get(polo), str) and rotulos[polo].strip(),
                     f"{onde}.{eixo}.{polo} deve ser texto não vazio",
                 )
+            if "inverter" in rotulos:
+                _exigir(
+                    isinstance(rotulos["inverter"], bool),
+                    f"{onde}.{eixo}.inverter deve ser booleano",
+                )
 
         pontos = mapa.get("pontos")
         _exigir(isinstance(pontos, list) and pontos, f"{onde}.pontos deve ser uma lista não vazia")
@@ -141,7 +150,8 @@ def _carregar(caminho: Path) -> list[dict]:
                     isinstance(valor, (int, float)) and not isinstance(valor, bool),
                     f"{onde_ponto}.{eixo} deve ser numérico",
                 )
-                _exigir(-10 <= valor <= 10, f"{onde_ponto}.{eixo} fora de -10..10: {valor}")
+                _exigir(EIXO_MIN <= valor <= EIXO_MAX,
+                        f"{onde_ponto}.{eixo} fora de {EIXO_MIN:g}..{EIXO_MAX:g}: {valor}")
             if "cor" in ponto:
                 cor = ponto["cor"]
                 _exigir(
@@ -183,21 +193,94 @@ def _dividir_nome(nome: str) -> list[str]:
 
 
 def _ajustar_fonte(linhas: list[str], diametro_pt: float) -> float:
-    """Diminui a fonte até o texto caber com folga dentro da bolha."""
+    """Diminui a fonte até o texto caber com folga dentro da bolha (mín. 8 pt)."""
     tamanho = TAM_NOME
-    while tamanho > 6.0:
+    while True:
         largura = max(_largura_pt(linha, tamanho) for linha in linhas)
         altura = tamanho * (1.0 + 1.15 * (len(linhas) - 1))
         if largura <= 0.72 * diametro_pt and altura <= 0.78 * diametro_pt:
             return tamanho
-        tamanho -= 0.5
-    return tamanho
+        if tamanho <= TAM_NOME_MIN:
+            return tamanho
+        tamanho = max(TAM_NOME_MIN, tamanho - 0.5)
+
+
+def _meia_diagonal_unidades(linhas: list[str], tamanho: float) -> float:
+    """Meia diagonal da caixa do nome, em unidades de dados."""
+    largura_pt = max(_largura_pt(linha, tamanho) for linha in linhas)
+    altura_pt = tamanho * (1.0 + 1.15 * (len(linhas) - 1))
+    pt_por_unidade = LADO_IN * 72.0 / (EIXO_MAX - EIXO_MIN)
+    return 0.5 * (largura_pt**2 + altura_pt**2) ** 0.5 / pt_por_unidade
 
 
 # --- Desenho ---------------------------------------------------------------
 
 
-def desenhar(mapa: dict, png: Path, svg: Path) -> None:
+def _posicao_efetiva(mapa: dict, ponto: dict) -> tuple[float, float]:
+    """Converte as notas cruas (0..10) na posição de desenho, invertendo se pedido."""
+    x = float(ponto["x"])
+    y = float(ponto["y"])
+    if mapa["horizontal"].get("inverter"):
+        x = EIXO_MAX - x
+    if mapa["vertical"].get("inverter"):
+        y = EIXO_MAX - y
+    return x, y
+
+
+def _layout_rotulos(mapa: dict, diametro_pt_base: float) -> tuple[list[tuple[float, float]], list[dict]]:
+    """Calcula posições efetivas e o deslocamento de cada nome.
+
+    Todas as bolhas são desenhadas antes dos nomes; aqui só se decide onde o
+    nome fica. Se há vizinho a menos de 2,6 unidades, o nome anda no sentido
+    oposto ao vizinho mais próximo, no máximo 0,45 unidades e sem sair da bolha.
+    """
+    pontos = mapa["pontos"]
+    posicoes = [_posicao_efetiva(mapa, ponto) for ponto in pontos]
+    rotulos: list[dict] = []
+
+    for indice, ponto in enumerate(pontos):
+        tamanho_bolha = float(ponto.get("tamanho", 1.0))
+        diametro_pt = diametro_pt_base * tamanho_bolha
+        linhas = _dividir_nome(ponto["nome"])
+        tamanho_fonte = _ajustar_fonte(linhas, diametro_pt)
+        meia_diagonal = _meia_diagonal_unidades(linhas, tamanho_fonte)
+        x, y = posicoes[indice]
+
+        vizinho = None
+        menor_distancia = float("inf")
+        for outro in range(len(pontos)):
+            if outro == indice:
+                continue
+            distancia = (
+                (x - posicoes[outro][0]) ** 2 + (y - posicoes[outro][1]) ** 2
+            ) ** 0.5
+            if distancia < menor_distancia:
+                menor_distancia = distancia
+                vizinho = outro
+
+        deslocamento_x = 0.0
+        deslocamento_y = 0.0
+        if vizinho is not None and 0.0 < menor_distancia < LIMITE_VIZINHO:
+            raio = RAIO_UNIDADES * tamanho_bolha
+            maximo = max(0.0, raio - meia_diagonal - 0.08)
+            passo = min(DESLOCAMENTO_MAX, maximo)
+            deslocamento_x = (x - posicoes[vizinho][0]) / menor_distancia * passo
+            deslocamento_y = (y - posicoes[vizinho][1]) / menor_distancia * passo
+
+        rotulos.append(
+            {
+                "linhas": linhas,
+                "tamanho_fonte": tamanho_fonte,
+                "x": x + deslocamento_x,
+                "y": y + deslocamento_y,
+                "deslocamento": (deslocamento_x, deslocamento_y),
+            }
+        )
+
+    return posicoes, rotulos
+
+
+def _construir(mapa: dict) -> dict:
     fig = plt.figure(figsize=(FIG_LARGURA_IN, FIG_ALTURA_IN), dpi=DPI, facecolor="white")
     retangulo = [
         (FIG_LARGURA_IN - LADO_IN) / 2.0 / FIG_LARGURA_IN,
@@ -206,13 +289,16 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
         LADO_IN / FIG_ALTURA_IN,
     ]
     eixo = fig.add_axes(retangulo)
-    eixo.set_xlim(-LIMITE, LIMITE)
-    eixo.set_ylim(-LIMITE, LIMITE)
+    eixo.set_xlim(EIXO_MIN, EIXO_MAX)
+    eixo.set_ylim(EIXO_MIN, EIXO_MAX)
     eixo.set_aspect("equal")
     eixo.set_axis_off()
 
-    # Dois eixos pretos com seta nas quatro pontas.
-    for inicio, fim in (((-PONTA, 0), (PONTA, 0)), ((0, -PONTA), (0, PONTA))):
+    # Dois eixos pretos com seta nas quatro pontas, de 0 a 10 passando pelo 5.
+    for inicio, fim in (
+        ((EIXO_MIN, EIXO_CENTRO), (EIXO_MAX, EIXO_CENTRO)),
+        ((EIXO_CENTRO, EIXO_MIN), (EIXO_CENTRO, EIXO_MAX)),
+    ):
         eixo.add_patch(
             FancyArrowPatch(
                 inicio,
@@ -230,15 +316,17 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
             )
         )
 
-    # Bolhas (abaixo dos eixos, para as setas nunca sumirem).
-    diametro_pt_base = DIAMETRO_UNIDADES / (2.0 * LIMITE) * LADO_IN * 72.0
+    diametro_pt_base = DIAMETRO_UNIDADES / (EIXO_MAX - EIXO_MIN) * LADO_IN * 72.0
+    posicoes, rotulos = _layout_rotulos(mapa, diametro_pt_base)
+
+    # Primeiro todas as bolhas (abaixo dos eixos, para as setas nunca sumirem).
     for indice, ponto in enumerate(mapa["pontos"]):
         tamanho = float(ponto.get("tamanho", 1.0))
         diametro_pt = diametro_pt_base * tamanho
         cor = ponto.get("cor") or PALETA[indice % len(PALETA)]
         eixo.scatter(
-            [ponto["x"]],
-            [ponto["y"]],
+            [posicoes[indice][0]],
+            [posicoes[indice][1]],
             s=diametro_pt**2,
             c=[cor],
             edgecolors="none",
@@ -247,16 +335,16 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
             zorder=3,
         )
 
-        linhas = _dividir_nome(ponto["nome"])
-        tamanho_fonte = _ajustar_fonte(linhas, diametro_pt)
-        eixo.text(
-            ponto["x"],
-            ponto["y"],
-            "\n".join(linhas),
+    # Depois todos os nomes, para nenhuma bolha cobrir um nome já escrito.
+    for info in rotulos:
+        info["artista"] = eixo.text(
+            info["x"],
+            info["y"],
+            "\n".join(info["linhas"]),
             ha="center",
             va="center",
             multialignment="center",
-            fontsize=tamanho_fonte,
+            fontsize=info["tamanho_fonte"],
             fontfamily=FONTE,
             color=COR_TEXTO,
             linespacing=1.15,
@@ -265,32 +353,36 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
         )
 
     # Rótulos dos polos, fora das pontas das setas.
-    rotulos = [
-        (mapa["horizontal"]["negativo"], -0.004, 0.5, "right", "center"),
-        (mapa["horizontal"]["positivo"], 1.004, 0.5, "left", "center"),
-        (mapa["vertical"]["positivo"], 0.5, 1.006, "center", "bottom"),
-        (mapa["vertical"]["negativo"], 0.5, -0.006, "center", "top"),
+    definicoes_polos = [
+        (mapa["horizontal"]["negativo"], -0.008, 0.5, "right", "center"),
+        (mapa["horizontal"]["positivo"], 1.008, 0.5, "left", "center"),
+        (mapa["vertical"]["positivo"], 0.5, 1.008, "center", "bottom"),
+        (mapa["vertical"]["negativo"], 0.5, -0.008, "center", "top"),
     ]
-    for texto, x, y, alinhamento_h, alinhamento_v in rotulos:
-        eixo.text(
-            x,
-            y,
-            texto,
-            transform=eixo.transAxes,
-            ha=alinhamento_h,
-            va=alinhamento_v,
-            fontsize=TAM_POLO,
-            fontweight="bold",
-            fontfamily=FONTE,
-            color=COR_EIXO,
-            clip_on=False,
-            zorder=5,
+    textos_polo = []
+    for texto, x, y, alinhamento_h, alinhamento_v in definicoes_polos:
+        textos_polo.append(
+            eixo.text(
+                x,
+                y,
+                texto,
+                transform=eixo.transAxes,
+                ha=alinhamento_h,
+                va=alinhamento_v,
+                fontsize=TAM_POLO,
+                fontweight="bold",
+                fontfamily=FONTE,
+                color=COR_EIXO,
+                clip_on=False,
+                zorder=5,
+            )
         )
 
-    # Título abaixo do gráfico. O offset vem da folga em polegadas dividida pelo
-    # lado do quadrado: 0,34 in = 68 px sob a base, longe do rótulo do polo
-    # inferior; o texto de 20 pt ocupa ~57 px e deixa ~75 px até o rodapé.
-    eixo.text(
+    # Título abaixo do gráfico. 0,39 in = 78 px sob a base; o texto de 20 pt
+    # ocupa ~57 px e deixa ~65 px até o rodapé. Em mapas com ponto em y=0 a
+    # bolha pode invadir essa faixa (overhang permitido de 1 unidade); o título
+    # fica em zorder 5, acima dela, e continua legível.
+    texto_titulo = eixo.text(
         0.5,
         -FOLGA_TITULO_IN / LADO_IN,
         mapa["titulo"],
@@ -305,6 +397,20 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
         zorder=5,
     )
 
+    return {
+        "fig": fig,
+        "eixo": eixo,
+        "posicoes": posicoes,
+        "rotulos": rotulos,
+        "polos": textos_polo,
+        "titulo": texto_titulo,
+        "diametro_pt_base": diametro_pt_base,
+    }
+
+
+def desenhar(mapa: dict, png: Path, svg: Path) -> None:
+    construcao = _construir(mapa)
+    fig = construcao["fig"]
     fig.savefig(png, dpi=DPI, facecolor="white")
     fig.savefig(svg, facecolor="white", metadata={"Date": None})
     plt.close(fig)
