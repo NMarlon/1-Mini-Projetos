@@ -35,6 +35,9 @@ arquivo de dados. Saída: **PNG 2400×1600 + SVG** por mapa, no estilo do gabari
 - Todas as bolhas são desenhadas antes de todos os nomes (bolha não cobre nome).
 - Se dois pontos ficam a menos de 2,6 unidades, o nome desliza até 0,45 unidade
   no sentido oposto ao vizinho mais próximo, sem sair da própria bolha.
+- Eixo horizontal vai de **-0,8 a 10,8** (a ponta fica além de qualquer bolha);
+  o traço dos dois eixos é desenhado só fora dos discos — some atrás da bolha, sem
+  vão branco, e reaparece na borda.
 
 ## Mapas de 2026-11-28 (dados do Marlon, notas cruas)
 

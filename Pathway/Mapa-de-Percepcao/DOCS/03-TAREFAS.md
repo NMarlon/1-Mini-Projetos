@@ -43,7 +43,35 @@ Legenda: 🟢 feito e medido · 🟡 em andamento · 🔴 bloqueado · ⚪ não 
   - folga bolha × título: **12 px** nos mapas 01/02; ≥ 342 px nos demais.
   - margens mínimas do conteúdo: E 158 · D 187 · T 140 · B 73 px.
   - `dados/entrada.json` intocado desde a T-PTH-003.
-- Parecer visual independente final: *(em curso)*.
+- Parecer visual #2: apontou setas escondidas nos mapas 02/03, eixo atravessando a
+  bolha com vão branco do halo, e título a 10 px → T-PTH-005.
+
+## T-PTH-005 · Setas visíveis, contorno e halo 🟢
+
+- Brief `briefs/2026-11-28-pth-t005-setas-e-contorno.md`; commit `b0685b2`.
+- Eixos acima das bolhas, contorno branco de 2 pt, halo branco nos nomes, ponta de
+  seta de 44 → 71 px, área de dados 5,2 in e folga de título de 56 px.
+- Parecer visual #3: as 4 pontas apareceram, mas nos mapas 02/03 a cabeça da seta
+  ficou **dentro** da bolha (MitAi a 1 unidade da ponta) e o eixo ainda atravessava
+  a bolha; a sobreposição 03/05 continuava sem leitura clara → T-PTH-006.
+
+## T-PTH-006 · Eixo horizontal estendido e traço fora dos discos 🟢
+
+- Brief `briefs/2026-11-28-pth-t006-eixo-estendido.md`; commits `12840e9` (código +
+  saídas + relatório) e `cadb905` (fechamento; a primeira execução caiu no timeout do
+  canal e terminou durante a rodada de fechamento — nada se perdeu).
+- Eixo horizontal de **-0,8 a 10,8** (pontas fora das bolhas); o traço de cada eixo é
+  desenhado só nos trechos fora dos discos (some atrás da bolha, sem vão branco);
+  bolhas em `zorder` abaixo do eixo.
+- **Medição do gestor (28/11 15:15, na fonte):**
+  - execução independente → exit 0; duas execuções → md5 idêntico nos 10 arquivos.
+  - **20/20 pontas** com tinta preta e **0** pixel de cor de bolha a 10 px da ponta.
+  - eixo horizontal contínuo fora dos discos (28 px escuros por amostra em y=5);
+    dentro do disco o traço some, como projetado.
+  - título a 60 px da bolha (mineração própria; executor mediu 56 px);
+  - margens mínimas: E 94 · D 123 · T 170 · B 73 px.
+  - posições e `dados/entrada.json` inalterados.
+- Parecer visual final: *(em curso)*.
 
 ## Pendente do Marlon
 
