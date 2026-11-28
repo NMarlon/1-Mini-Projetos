@@ -1,0 +1,203 @@
+{
+  "mapas": [
+    {
+      "id": "01-preco-qualidade",
+      "titulo": "Mapa de Percepção de Preço vs. Qualidade",
+      "horizontal": {
+        "negativo": "Qualidade Baixa",
+        "positivo": "Qualidade Alta"
+      },
+      "vertical": {
+        "negativo": "Preço Baixo",
+        "positivo": "Preço Alto"
+      },
+      "pontos": [
+        {
+          "nome": "Empresa A",
+          "x": 7,
+          "y": 7
+        },
+        {
+          "nome": "Empresa C",
+          "x": -3,
+          "y": 3
+        },
+        {
+          "nome": "Empresa B",
+          "x": -8,
+          "y": -8
+        }
+      ]
+    },
+    {
+      "id": "02-funcionalidade-preco",
+      "titulo": "Mapa de Percepção de Funcionalidade vs. Preço",
+      "horizontal": {
+        "negativo": "Funcionalidade Baixa",
+        "positivo": "Funcionalidade Alta"
+      },
+      "vertical": {
+        "negativo": "Preço Baixo",
+        "positivo": "Preço Alto"
+      },
+      "pontos": [
+        {
+          "nome": "Empresa A",
+          "x": -4.0,
+          "y": -5.0
+        },
+        {
+          "nome": "Empresa B",
+          "x": 4.3,
+          "y": 3.2
+        },
+        {
+          "nome": "Empresa C",
+          "x": 7.1,
+          "y": -7.4
+        },
+        {
+          "nome": "Empresa D",
+          "x": -5.9,
+          "y": 4.1
+        }
+      ]
+    },
+    {
+      "id": "03-preco-desempenho",
+      "titulo": "Mapa de Percepção de Preço vs. Desempenho",
+      "horizontal": {
+        "negativo": "Preço Baixo",
+        "positivo": "Preço Alto"
+      },
+      "vertical": {
+        "negativo": "Desempenho Baixo",
+        "positivo": "Desempenho Alto"
+      },
+      "pontos": [
+        {
+          "nome": "Empresa A",
+          "x": 6.2,
+          "y": 5.0
+        },
+        {
+          "nome": "Empresa B",
+          "x": -3.3,
+          "y": -4.2
+        },
+        {
+          "nome": "Empresa C",
+          "x": 6.8,
+          "y": -3.3
+        },
+        {
+          "nome": "Empresa D",
+          "x": -8.8,
+          "y": 4.0
+        }
+      ]
+    },
+    {
+      "id": "04-preco-seguranca",
+      "titulo": "Mapa de Percepção de Preço vs. Segurança e Confiabilidade",
+      "horizontal": {
+        "negativo": "Preço Baixo",
+        "positivo": "Preço Alto"
+      },
+      "vertical": {
+        "negativo": "Segurança Baixa",
+        "positivo": "Segurança Alta"
+      },
+      "pontos": [
+        {
+          "nome": "Empresa A",
+          "x": 6.8,
+          "y": -4.3
+        },
+        {
+          "nome": "Empresa B",
+          "x": 7.4,
+          "y": 6.7
+        },
+        {
+          "nome": "Empresa C",
+          "x": -9.0,
+          "y": -3.2
+        },
+        {
+          "nome": "Empresa D",
+          "x": -8.6,
+          "y": 7.7
+        }
+      ]
+    },
+    {
+      "id": "05-utilidade-funcoes",
+      "titulo": "Mapa de Percepção de Utilidade Gratuita vs. Funções Pagas",
+      "horizontal": {
+        "negativo": "Utilidade Gratuita Baixa",
+        "positivo": "Utilidade Gratuita Alta"
+      },
+      "vertical": {
+        "negativo": "Poucas Funções Pagas",
+        "positivo": "Muitas Funções Pagas"
+      },
+      "pontos": [
+        {
+          "nome": "Empresa A",
+          "x": 6.8,
+          "y": 6.0
+        },
+        {
+          "nome": "Empresa B",
+          "x": -7.8,
+          "y": 4.7
+        },
+        {
+          "nome": "Empresa C",
+          "x": 4.8,
+          "y": -6.7
+        },
+        {
+          "nome": "Empresa D",
+          "x": -5.4,
+          "y": -3.4
+        }
+      ]
+    },
+    {
+      "id": "06-visual-desempenho",
+      "titulo": "Mapa de Percepção de Visual vs. Desempenho",
+      "horizontal": {
+        "negativo": "Visual Fraco",
+        "positivo": "Visual Forte"
+      },
+      "vertical": {
+        "negativo": "Desempenho Baixo",
+        "positivo": "Desempenho Alto"
+      },
+      "pontos": [
+        {
+          "nome": "Empresa A",
+          "x": -6.8,
+          "y": -5.0
+        },
+        {
+          "nome": "Empresa B",
+          "x": -4.9,
+          "y": 7.3
+        },
+        {
+          "nome": "Empresa C",
+          "x": 6.5,
+          "y": -7.7
+        },
+        {
+          "nome": "Empresa D",
+          "x": 4.1,
+          "y": 3.1
+        }
+      ]
+    }
+  ]
+}
