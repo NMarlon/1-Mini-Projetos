@@ -39,9 +39,9 @@ from matplotlib.textpath import TextPath
 FIG_LARGURA_IN = 12.0
 FIG_ALTURA_IN = 8.0           # 2400x1600 px a 200 dpi (3:2, como o gabarito)
 DPI = 200
-LADO_IN = 6.0                 # lado do quadrado de dados (aspect igual) = 1200 px
-FOLGA_BASE_IN = 1.0           # base do quadrado acima do rodapé; 1,0 in sobra no topo
-FOLGA_TITULO_IN = 0.39        # topo do título abaixo da base do quadrado
+LADO_IN = 5.5                 # lado do quadrado de dados (aspect igual) = 1100 px
+FOLGA_BASE_IN = 1.25          # margens verticais iguais: 250 px base e 250 px topo
+FOLGA_TITULO_IN = 0.60        # topo do título 120 px abaixo da base; bolha (110 px) não toca
 EIXO_MIN = 0.0                # notas do Marlon: 0..10
 EIXO_MAX = 10.0
 EIXO_CENTRO = (EIXO_MIN + EIXO_MAX) / 2.0
@@ -378,10 +378,9 @@ def _construir(mapa: dict) -> dict:
             )
         )
 
-    # Título abaixo do gráfico. 0,39 in = 78 px sob a base; o texto de 20 pt
-    # ocupa ~57 px e deixa ~65 px até o rodapé. Em mapas com ponto em y=0 a
-    # bolha pode invadir essa faixa (overhang permitido de 1 unidade); o título
-    # fica em zorder 5, acima dela, e continua legível.
+    # Título abaixo do gráfico. 0,60 in = 120 px sob a base; o texto de 20 pt
+    # ocupa ~58 px e deixa ~72 px até o rodapé. A bolha de 1 unidade de raio
+    # (110 px) termina 10 px acima do topo da caixa do título.
     texto_titulo = eixo.text(
         0.5,
         -FOLGA_TITULO_IN / LADO_IN,
