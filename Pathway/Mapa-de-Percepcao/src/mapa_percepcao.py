@@ -29,6 +29,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+# SVG determinístico: o backend sorteia um salt para os ids dos marcadores a
+# cada processo; com o salt fixo, duas execuções geram o mesmo md5.
+matplotlib.rcParams["svg.hashsalt"] = "pathway-mapa-percepcao"
+
+import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
 from matplotlib.font_manager import FontProperties
 from matplotlib.patches import FancyArrowPatch
@@ -39,9 +44,9 @@ from matplotlib.textpath import TextPath
 FIG_LARGURA_IN = 12.0
 FIG_ALTURA_IN = 8.0           # 2400x1600 px a 200 dpi (3:2, como o gabarito)
 DPI = 200
-LADO_IN = 5.5                 # lado do quadrado de dados (aspect igual) = 1100 px
-FOLGA_BASE_IN = 1.25          # margens verticais iguais: 250 px base e 250 px topo
-FOLGA_TITULO_IN = 0.60        # topo do título 120 px abaixo da base; bolha (110 px) não toca
+LADO_IN = 5.2                 # lado do quadrado de dados (aspect igual) = 1040 px
+FOLGA_BASE_IN = 1.45          # base do quadrado a 290 px do rodapé; topo a 270 px
+FOLGA_TITULO_IN = 0.80        # topo do título 160 px sob a base; bolha (104 px) deixa 56 px
 EIXO_MIN = 0.0                # notas do Marlon: 0..10
 EIXO_MAX = 10.0
 EIXO_CENTRO = (EIXO_MIN + EIXO_MAX) / 2.0
@@ -70,6 +75,17 @@ TAM_TITULO = 20.0
 TAM_POLO = 13.0
 TAM_NOME = 11.0
 TAM_NOME_MIN = 8.0
+
+# Camadas: as bolhas ficam no fundo, os eixos (e as 4 setas) sempre por cima,
+# os nomes acima de tudo — com halo branco para o traço do eixo não cortar a
+# leitura. Rótulos de polo e título também acima das bolhas.
+ZORDER_BOLHA = 2
+ZORDER_EIXO = 3
+ZORDER_NOME = 4
+ZORDER_ROTULO = 5
+
+HALO_NOME_PT = 3.0            # contorno branco do nome (com o eixo passando por trás)
+CONTORNO_BOLHA_PT = 2.0       # separa bolhas sobrepostas (03 e 05)
 
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -295,6 +311,7 @@ def _construir(mapa: dict) -> dict:
     eixo.set_axis_off()
 
     # Dois eixos pretos com seta nas quatro pontas, de 0 a 10 passando pelo 5.
+    # Ponta medida em 71 px (6,8% do eixo de 1040 px), haste fina de 1,8 pt.
     for inicio, fim in (
         ((EIXO_MIN, EIXO_CENTRO), (EIXO_MAX, EIXO_CENTRO)),
         ((EIXO_CENTRO, EIXO_MIN), (EIXO_CENTRO, EIXO_MAX)),
@@ -303,8 +320,8 @@ def _construir(mapa: dict) -> dict:
             FancyArrowPatch(
                 inicio,
                 fim,
-                arrowstyle="<|-|>",
-                mutation_scale=32,
+                arrowstyle="<|-|>,head_length=0.4,head_width=0.12",
+                mutation_scale=56,
                 linewidth=1.8,
                 color=COR_EIXO,
                 shrinkA=0,
@@ -312,14 +329,15 @@ def _construir(mapa: dict) -> dict:
                 joinstyle="miter",
                 capstyle="butt",
                 clip_on=False,
-                zorder=2,
+                zorder=ZORDER_EIXO,
             )
         )
 
     diametro_pt_base = DIAMETRO_UNIDADES / (EIXO_MAX - EIXO_MIN) * LADO_IN * 72.0
     posicoes, rotulos = _layout_rotulos(mapa, diametro_pt_base)
 
-    # Primeiro todas as bolhas (abaixo dos eixos, para as setas nunca sumirem).
+    # Primeiro todas as bolhas, no fundo (zorder 2): os eixos passam por cima e
+    # as 4 pontas nunca somem. O contorno branco fino separa bolhas sobrepostas.
     for indice, ponto in enumerate(mapa["pontos"]):
         tamanho = float(ponto.get("tamanho", 1.0))
         diametro_pt = diametro_pt_base * tamanho
@@ -329,13 +347,14 @@ def _construir(mapa: dict) -> dict:
             [posicoes[indice][1]],
             s=diametro_pt**2,
             c=[cor],
-            edgecolors="none",
-            linewidths=0,
+            edgecolors="white",
+            linewidths=CONTORNO_BOLHA_PT,
             clip_on=False,
-            zorder=3,
+            zorder=ZORDER_BOLHA,
         )
 
     # Depois todos os nomes, para nenhuma bolha cobrir um nome já escrito.
+    halo = [path_effects.withStroke(linewidth=HALO_NOME_PT, foreground="white")]
     for info in rotulos:
         info["artista"] = eixo.text(
             info["x"],
@@ -348,8 +367,9 @@ def _construir(mapa: dict) -> dict:
             fontfamily=FONTE,
             color=COR_TEXTO,
             linespacing=1.15,
+            path_effects=halo,
             clip_on=False,
-            zorder=4,
+            zorder=ZORDER_NOME,
         )
 
     # Rótulos dos polos, fora das pontas das setas.
@@ -374,13 +394,13 @@ def _construir(mapa: dict) -> dict:
                 fontfamily=FONTE,
                 color=COR_EIXO,
                 clip_on=False,
-                zorder=5,
+                zorder=ZORDER_ROTULO,
             )
         )
 
-    # Título abaixo do gráfico. 0,60 in = 120 px sob a base; o texto de 20 pt
-    # ocupa ~58 px e deixa ~72 px até o rodapé. A bolha de 1 unidade de raio
-    # (110 px) termina 10 px acima do topo da caixa do título.
+    # Título abaixo do gráfico. 0,80 in = 160 px sob a base: a bolha de 1
+    # unidade de raio (104 px) deixa 56 px de folga. O texto de 20 pt ocupa
+    # ~58 px e ainda sobra margem até o rodapé (≥ 60 px).
     texto_titulo = eixo.text(
         0.5,
         -FOLGA_TITULO_IN / LADO_IN,
@@ -393,7 +413,7 @@ def _construir(mapa: dict) -> dict:
         fontfamily=FONTE,
         color=COR_TITULO,
         clip_on=False,
-        zorder=5,
+        zorder=ZORDER_ROTULO,
     )
 
     return {
