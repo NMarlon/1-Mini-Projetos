@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Gerador de mapas de percepção (MKT 120, S03 B).
 
-Lê ``dados/entrada.json`` e grava, para cada mapa, um PNG 2400x1800 e um SVG
+Lê ``dados/entrada.json`` e grava, para cada mapa, um PNG 2400x1600 e um SVG
 em ``saida/``, no estilo do gabarito ``briefs/refs/referencia-quadrantes.png``.
 
 O JSON é a fonte única dos pontos: este script não sorteia nem inventa dados.
@@ -37,9 +37,11 @@ from matplotlib.textpath import TextPath
 # --- Geometria (polegadas / unidades de dados) ------------------------------
 
 FIG_LARGURA_IN = 12.0
-FIG_ALTURA_IN = 9.0
+FIG_ALTURA_IN = 8.0           # 2400x1600 px a 200 dpi (3:2, como o gabarito)
 DPI = 200
-LADO_IN = 6.6                 # lado do quadrado de dados (aspect igual)
+LADO_IN = 6.0                 # lado do quadrado de dados (aspect igual) = 1200 px
+FOLGA_BASE_IN = 1.0           # base do quadrado acima do rodapé; 1,0 in sobra no topo
+FOLGA_TITULO_IN = 0.34        # topo do título abaixo da base do quadrado
 LIMITE = 10.5                 # área de dados: -10.5..+10.5
 PONTA = 10.4                  # ponta das setas (unidades de dados)
 DIAMETRO_UNIDADES = 4.6       # diâmetro padrão da bolha (~22% do eixo)
@@ -61,7 +63,7 @@ COR_TITULO = "#222222"
 COR_EIXO = "#000000"
 FONTE = "DejaVu Sans"
 
-TAM_TITULO = 15.0
+TAM_TITULO = 20.0
 TAM_POLO = 13.0
 TAM_NOME = 11.0
 
@@ -199,7 +201,7 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
     fig = plt.figure(figsize=(FIG_LARGURA_IN, FIG_ALTURA_IN), dpi=DPI, facecolor="white")
     retangulo = [
         (FIG_LARGURA_IN - LADO_IN) / 2.0 / FIG_LARGURA_IN,
-        (FIG_ALTURA_IN - LADO_IN) / 2.0 / FIG_ALTURA_IN,
+        FOLGA_BASE_IN / FIG_ALTURA_IN,
         LADO_IN / FIG_LARGURA_IN,
         LADO_IN / FIG_ALTURA_IN,
     ]
@@ -285,10 +287,12 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
             zorder=5,
         )
 
-    # Título abaixo do gráfico.
+    # Título abaixo do gráfico. O offset vem da folga em polegadas dividida pelo
+    # lado do quadrado: 0,34 in = 68 px sob a base, longe do rótulo do polo
+    # inferior; o texto de 20 pt ocupa ~57 px e deixa ~75 px até o rodapé.
     eixo.text(
         0.5,
-        -0.098,
+        -FOLGA_TITULO_IN / LADO_IN,
         mapa["titulo"],
         transform=eixo.transAxes,
         ha="center",
@@ -302,7 +306,7 @@ def desenhar(mapa: dict, png: Path, svg: Path) -> None:
     )
 
     fig.savefig(png, dpi=DPI, facecolor="white")
-    fig.savefig(svg, facecolor="white")
+    fig.savefig(svg, facecolor="white", metadata={"Date": None})
     plt.close(fig)
 
 
