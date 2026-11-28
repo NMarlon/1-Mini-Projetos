@@ -369,3 +369,41 @@ Nada de `push`.
 - Medições: `C:\Users\Marlon\AppData\Local\Temp\opencode\medir_t006.py`,
   `medir_variante_literal.py`
 - Histórico: `git log --oneline -- Pathway/Mapa-de-Percepcao`
+
+## Fechamento T-PTH-007 (2026-11-28)
+
+O brief T-PTH-007 foi emitido supondo que a execução da T-006 tinha morrido no
+timeout antes de gravar este relatório e commitar. No início desta rodada o
+disco estava de fato com o código e as 10 saídas, e este arquivo ainda não
+aparecia no `git status`. Durante a verificação, porém, a execução original
+concluiu e criou o commit `12840e9`
+(`fix(pathway-mapa): eixo horizontal estendido e bolhas acima da linha`), que já
+continha `src/mapa_percepcao.py`, as 10 saídas e a primeira versão deste
+relatório. Ou seja: houve uma corrida entre as duas execuções, não uma perda de
+trabalho.
+
+Esta rodada **não redesenhou nem editou o código**: reexecutou o gerador, mediu
+o estado atual de forma independente e acrescentou esta nota. Resultados da
+remedição (script `fechar_t006.py`, mesma geometria e mesmos critérios do
+brief T-006 §3):
+
+- geração exit 0, 10 caminhos; duas execuções → **md5 idêntico nos 10 arquivos**
+  (mesmos hashes da tabela §1);
+- **20/20 pontas** com tinta preta e **0** pixel de cor de bolha em raio de
+  10 px; pixel a ±4 px na direção da haste = RGB (0,0,0) ou (3,3,3);
+- eixo horizontal em y = 5: **0** pixel branco (≥240) em 996/996 e 1205/1205
+  amostras dos trechos visíveis; **0** pixel escuro dentro dos discos fora da
+  caixa do nome; linha reaparece 2 px e 4 px além da borda;
+- folga bolha × título **56,00 px**, rodapé do título **71,7 px**, margem
+  lateral mínima dos rótulos **90,8 px** (mapa 04);
+- nomes sem interseção (mínimo **79,9 px**), todos dentro da própria bolha e
+  nenhuma bolha sobre rótulo de polo (folgas positivas); posições efetivas
+  idênticas às da tabela §6 e `dados/entrada.json` sem diff;
+- bbox de tinta: E/D/T/B = **94 / 122 / 169 / 73 px** (todas ≥ 60).
+
+Conclusão: a T-PTH-006 passa integralmente no estado atual; nenhuma correção de
+desenho foi necessária. O commit final desta rodada (caminhos explícitos,
+identidade `EXECUTOR-PTH`) atualiza este relatório com a nota de fechamento;
+`12840e9` permanece no histórico com o código e as saídas. `git status --short`
+termina limpo, exceto os dois diretórios pré-existentes de outros projetos.
+Sem `push`.
