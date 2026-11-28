@@ -71,7 +71,10 @@ Legenda: 🟢 feito e medido · 🟡 em andamento · 🔴 bloqueado · ⚪ não 
   - título a 60 px da bolha (mineração própria; executor mediu 56 px);
   - margens mínimas: E 94 · D 123 · T 170 · B 73 px.
   - posições e `dados/entrada.json` inalterados.
-- Parecer visual final: *(em curso)*.
+- Parecer visual final (4ª revisão, 28/11 15:20): **pronto para entregar** — notas
+  9,0 · 8,0 · 8,5 · 9,0 · 8,0; as 4 setas fora das bolhas, eixo sem vão branco,
+  título e nomes OK. Nits não bloqueantes: halo branco de 2–4 px nos nomes e haste
+  de 12–13 px nas setas dos mapas 02/03.
 
 ## Pendente do Marlon
 
@@ -80,4 +83,6 @@ Legenda: 🟢 feito e medido · 🟡 em andamento · 🔴 bloqueado · ⚪ não 
    notas ele não é desenhado.
 3. Conferir FileFuse em **"funções pagas" = 10** apesar de ser "totalmente free".
    Ficou literal nos mapas 04; se for 0, é uma linha no JSON e uma reexecução.
+4. Opcional (não bloqueia): o parecer visual deixou dois nits cosméticos — halo
+   branco de 2–4 px nos nomes e haste de 12–13 px nas setas dos mapas 02/03.
 

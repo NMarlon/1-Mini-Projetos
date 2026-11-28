@@ -62,7 +62,7 @@ Requisito fixado: `matplotlib==3.11.2` (mesma versão ⇒ PNG e SVG idênticos b
 
 ## Estado (2026-11-28)
 
-T-PTH-001 a T-PTH-004 concluídas e medidas: 5 PNG 2400×1600 + 5 SVG, md5
-determinístico, posições conferidas pixel a pixel, bolha não toca o título.
-Aguardando o Marlon validar as imagens e, se quiser, passar as notas do par
-"preço vs. desempenho".
+T-PTH-001 a T-PTH-006 concluídas e medidas: 5 PNG 2400×1600 + 5 SVG,
+determinísticos, 20/20 pontas de seta fora das bolhas, posições conferidas pixel a
+pixel. Parecer visual final: **pronto para entregar** (8,0–9,0). Aguardando o
+Marlon validar e, se quiser, passar as notas do par "preço vs. desempenho".
