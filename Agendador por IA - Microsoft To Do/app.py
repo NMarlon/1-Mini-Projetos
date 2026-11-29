@@ -407,7 +407,8 @@ def create_app() -> Flask:
         except OSError as exc:
             return error_page("Falha ao salvar", f"Não consegui escrever config.json: {exc}")
         if changed:
-            core.delete_token()
+            with core.token_lock():
+                core.delete_token()
         return redirect("/")
 
     @app.get("/login")

@@ -566,7 +566,10 @@ def refresh_record(record: TokenRecord, config: Config) -> TokenRecord:
         )
     except OAuthError as exc:
         if exc.error in _REAUTH_ERRORS:
-            delete_token()
+            try:
+                delete_token()
+            except OSError:
+                pass
             raise ReauthRequired(
                 "A sessão da Microsoft expirou ou foi revogada (invalid_grant). "
                 "Abra INICIAR.bat e clique em 'Entrar com Microsoft' novamente "
