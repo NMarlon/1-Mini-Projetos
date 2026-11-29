@@ -28,8 +28,8 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator
-from urllib.parse import quote, urlencode
+from typing import Any, Iterator
+from urllib.parse import urlencode
 
 import requests
 
@@ -39,8 +39,6 @@ PROJECT_DIR = Path(__file__).resolve().parent
 LOGIN_BASE = "https://login.microsoftonline.com"
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 DEFAULT_AUTHORITY = "consumers"
-# Mensagem acionável quando não há sessão válida (F4 / MCP).
-LOGIN_MESSAGE = "Abra INICIAR.bat e faça login no Agendador To Do"
 DEFAULT_SCOPES = "Tasks.Read offline_access openid profile"
 DEFAULT_PORT = 8791
 
@@ -736,33 +734,6 @@ def count_list_tasks(access_token: str, list_id: str) -> tuple[int, int, bool]:
     return len(tasks), open_count, truncated
 
 
-def _with_refresh(
-    operation: Callable[..., Any], access_token: str, *args: Any, **kwargs: Any
-) -> Any:
-    """Roda uma leitura Graph; em 401 renova com force_refresh e tenta 1× mais.
-
-    Se a renovação forçada falhar ou o 401 persistir, levanta ReauthRequired.
-    """
-    try:
-        return operation(access_token, *args, **kwargs)
-    except GraphAuthError:
-        fresh = _force_refresh_access_token()
-        try:
-            return operation(fresh, *args, **kwargs)
-        except GraphAuthError as exc:
-            raise ReauthRequired(LOGIN_MESSAGE) from exc
-
-
-def _force_refresh_access_token() -> str:
-    """Renova o token uma vez via get_access_token(force_refresh=True)."""
-    try:
-        return get_access_token(load_config(), force_refresh=True)
-    except ReauthRequired:
-        raise
-    except NotLoggedIn as exc:
-        raise ReauthRequired(LOGIN_MESSAGE) from exc
-
-
 def list_todo_lists(access_token: str) -> list[dict[str, Any]]:
     lists, _ = _paginate("/me/todo/lists?$top=100", access_token)
     result: list[dict[str, Any]] = []
@@ -783,119 +754,6 @@ def list_todo_lists(access_token: str) -> list[dict[str, Any]]:
             }
         )
     return result
-
-
-# Campos enxutos pedidos na listagem de tarefas (F4 / MCP).
-TASK_SELECT = (
-    "id,title,status,importance,dueDateTime,completedDateTime,"
-    "createdDateTime,lastModifiedDateTime"
-)
-DEFAULT_TASK_LIMIT = 50
-DEFAULT_MAX_PAGES = 10
-
-
-def _as_int(value: Any, default: int, minimum: int = 1) -> int:
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return default
-    return max(minimum, number)
-
-
-def _list_tasks_once(
-    access_token: str,
-    list_id: str,
-    *,
-    include_completed: bool,
-    limit: int,
-    max_pages: int,
-) -> dict[str, Any]:
-    quoted = quote(list_id, safe="")
-    url: str | None = (
-        f"/me/todo/lists/{quoted}/tasks?$select={TASK_SELECT}&$top=100"
-    )
-    matching: list[dict[str, Any]] = []
-    pages = 0
-    while url and pages < max_pages:
-        data = _graph_get(url, access_token)
-        value = data.get("value")
-        if isinstance(value, list):
-            for task in value:
-                if not isinstance(task, dict):
-                    continue
-                if include_completed or task.get("status") != "completed":
-                    matching.append(task)
-        url = data.get("@odata.nextLink")
-        pages += 1
-    # `url` não vazio = restaram páginas não lidas (teto de páginas atingido).
-    truncated = bool(url)
-    has_more = len(matching) > limit or truncated
-    return {"tasks": matching[:limit], "has_more": has_more}
-
-
-def list_tasks(
-    access_token: str,
-    list_id: str,
-    include_completed: bool = True,
-    limit: int = DEFAULT_TASK_LIMIT,
-    max_pages: int = DEFAULT_MAX_PAGES,
-) -> dict[str, Any]:
-    """Lista tarefas de uma lista. Filtro de concluídas no cliente; segue nextLink.
-
-    Devolve {"tasks": [...], "has_more": bool}. $select enxuto.
-    401 → uma tentativa com renovação forçada; se falhar, ReauthRequired.
-    """
-    if not list_id:
-        raise GraphError("list_id vazio; informe o id da lista.")
-    return _with_refresh(
-        _list_tasks_once,
-        access_token,
-        list_id,
-        include_completed=bool(include_completed),
-        limit=_as_int(limit, DEFAULT_TASK_LIMIT, 1),
-        max_pages=_as_int(max_pages, DEFAULT_MAX_PAGES, 1),
-    )
-
-
-def _get_task_once(
-    access_token: str,
-    list_id: str,
-    task_id: str,
-    *,
-    include_checklist: bool,
-) -> dict[str, Any]:
-    base = (
-        f"/me/todo/lists/{quote(list_id, safe='')}/tasks/{quote(task_id, safe='')}"
-    )
-    task = _graph_get(base, access_token)
-    result: dict[str, Any] = dict(task)
-    if include_checklist:
-        checklist, _ = _paginate(base + "/checklistItems", access_token)
-        result["checklistItems"] = checklist
-    return result
-
-
-def get_task(
-    access_token: str,
-    list_id: str,
-    task_id: str,
-    include_checklist: bool = True,
-) -> dict[str, Any]:
-    """Detalhe de uma tarefa + checklist (chamada separada em /checklistItems).
-
-    Sem $expand inventado. 401 → renovação forçada uma vez; se falhar, ReauthRequired.
-    """
-    if not list_id:
-        raise GraphError("list_id vazio; informe o id da lista.")
-    if not task_id:
-        raise GraphError("task_id vazio; informe o id da tarefa.")
-    return _with_refresh(
-        _get_task_once,
-        access_token,
-        list_id,
-        task_id,
-        include_checklist=bool(include_checklist),
-    )
 
 
 # --------------------------------------------------------------------------
