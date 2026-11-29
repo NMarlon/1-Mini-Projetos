@@ -441,6 +441,13 @@ def delete_token() -> bool:
 # Configurações locais (settings.json) — lidas a cada chamada, sem cache
 # --------------------------------------------------------------------------
 DEFAULT_SETTINGS: dict[str, bool] = {"allow_write": True, "allow_delete": True}
+# Fail-closed: arquivo existente mas ilegível/corrompido bloqueia escrita e delete.
+INVALID_SETTINGS: dict[str, bool] = {"allow_write": False, "allow_delete": False}
+INVALID_SETTINGS_MESSAGE = (
+    "Configuração de acesso inválida; escrita bloqueada até corrigir"
+)
+# Última versão de settings.json já avisada no stderr (evita poluir o log do MCP).
+_SETTINGS_WARNED: tuple[str, int, int] | None = None
 
 
 def settings_path() -> Path:
@@ -455,22 +462,14 @@ def _coerce_bool(value: Any, default: bool) -> bool:
     return default
 
 
-def load_settings() -> dict[str, bool]:
-    """Lê settings.json agora (sem cache). Se faltar, cria com os dois True.
-
-    Arquivo ilegível/corrompido cai nos defaults (o app regrava ao salvar).
-    """
-    path = settings_path()
-    if not path.exists():
-        settings = dict(DEFAULT_SETTINGS)
-        save_settings(**settings)
-        return settings
+def _parse_settings(text: str) -> dict[str, bool] | None:
+    """Converte o texto de settings.json; None se não for um objeto JSON válido."""
     try:
-        raw = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return dict(DEFAULT_SETTINGS)
+        raw = json.loads(text)
+    except ValueError:
+        return None
     if not isinstance(raw, dict):
-        return dict(DEFAULT_SETTINGS)
+        return None
     return {
         "allow_write": _coerce_bool(
             raw.get("allow_write"), DEFAULT_SETTINGS["allow_write"]
@@ -479,6 +478,71 @@ def load_settings() -> dict[str, bool]:
             raw.get("allow_delete"), DEFAULT_SETTINGS["allow_delete"]
         ),
     }
+
+
+def _settings_signature(path: Path) -> tuple[str, int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (str(path), stat.st_mtime_ns, stat.st_size)
+
+
+def _warn_invalid_settings(path: Path, why: str) -> None:
+    """Aviso acionável no stderr; uma vez por versão do arquivo."""
+    global _SETTINGS_WARNED
+    signature = _settings_signature(path)
+    if signature is not None and signature == _SETTINGS_WARNED:
+        return
+    _SETTINGS_WARNED = signature
+    print(
+        f"AVISO {APP_NAME}: {path} inválido ({why}); escrita e exclusão "
+        "bloqueadas até corrigir o arquivo.",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
+def settings_problem() -> str:
+    """'' quando settings.json falta ou é válido; mensagem curta se está corrompido.
+
+    A UI usa isto para avisar o Marlon sem precisar reinterpretar o arquivo.
+    """
+    path = settings_path()
+    if not path.exists():
+        return ""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as exc:
+        return f"Não consegui ler settings.json ({exc.__class__.__name__})."
+    if _parse_settings(text) is None:
+        return "settings.json está corrompido (JSON inválido)."
+    return ""
+
+
+def load_settings() -> dict[str, bool]:
+    """Lê settings.json agora (sem cache).
+
+    - ausente    -> os dois True (default do app; cria o arquivo);
+    - válido     -> exatamente o que está no arquivo;
+    - corrompido -> os dois False (fail-closed), aviso no stderr e o arquivo
+      NÃO é sobrescrito (o Marlon corrige e as opções voltam ao normal).
+    """
+    path = settings_path()
+    if not path.exists():
+        settings = dict(DEFAULT_SETTINGS)
+        save_settings(**settings)
+        return settings
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as exc:
+        _warn_invalid_settings(path, exc.__class__.__name__)
+        return dict(INVALID_SETTINGS)
+    parsed = _parse_settings(text)
+    if parsed is None:
+        _warn_invalid_settings(path, "JSON inválido")
+        return dict(INVALID_SETTINGS)
+    return parsed
 
 
 def save_settings(allow_write: bool = True, allow_delete: bool = True) -> None:

@@ -248,6 +248,8 @@ opencode mcp list → ✓ todo connected
   não há trava técnica além de `allow_delete`.
 - `settings.json` corrompido cai nos defaults (True) e é regravado no próximo
   POST da UI; não há fail-closed automático.
+  → **corrigido em T-P08-004b** (fail-closed + aviso na UI/stderr, sem regravar):
+  ver [`RELATORIO-F4-T-P08-004b.md`](RELATORIO-F4-T-P08-004b.md).
 - App rodou para verificação em 8899 (8791 não estava em uso); a instância de
   teste foi encerrada e `runtime.json` removido.
 

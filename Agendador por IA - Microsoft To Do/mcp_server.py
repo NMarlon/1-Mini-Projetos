@@ -124,6 +124,12 @@ def _access_blocked(need_delete: bool = False) -> str:
             "Não consegui ler as configurações locais "
             f"({_short(exc)}). Abra o Agendador To Do e salve as opções de novo."
         )
+    # Corrupção é fail-closed no núcleo; a mensagem aqui diz o que corrigir.
+    if core.settings_problem():
+        return (
+            f"{core.INVALID_SETTINGS_MESSAGE}. Abra o Agendador To Do e salve as "
+            "opções de acesso da IA de novo."
+        )
     if not settings.get("allow_write", True):
         return ESCRITA_BLOQUEADA
     if need_delete and not settings.get("allow_delete", True):

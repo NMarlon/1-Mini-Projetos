@@ -13,6 +13,8 @@ auditoria sem token; as 3 tools de leitura continuam funcionando.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -710,7 +712,7 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
         raw = json.loads(core.settings_path().read_text(encoding="utf-8"))
         self.assertEqual(raw, {"allow_write": True, "allow_delete": True})
 
-    async def test_settings_roundtrip(self) -> None:
+    async def test_settings_roundtrip_and_corrupted_fail_closed(self) -> None:
         core.save_settings(allow_write=False, allow_delete=True)
         self.assertEqual(
             core.load_settings(), {"allow_write": False, "allow_delete": True}
@@ -719,6 +721,46 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             core.load_settings(), {"allow_write": True, "allow_delete": False}
         )
+
+        # --- JSON inválido -> fail-closed, aviso no stderr, arquivo intacto ---
+        core.settings_path().write_text("{ isto não é json", encoding="utf-8")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            settings = core.load_settings()
+        self.assertEqual(settings, {"allow_write": False, "allow_delete": False})
+        self.assertIn("inválido", stderr.getvalue())
+        self.assertIn("bloqueadas", stderr.getvalue())
+        self.assertEqual(
+            core.settings_path().read_text(encoding="utf-8"), "{ isto não é json"
+        )
+        self.assertTrue(core.settings_problem())
+
+        # 4 tools de escrita erram com aviso de configuração inválida...
+        _save_test_token()
+        calls = [
+            ("todo_create_task", {"list_id": "list-1", "title": "Nova"}),
+            (
+                "todo_update_task",
+                {"list_id": "list-1", "task_id": "task-1", "title": "Editada"},
+            ),
+            ("todo_complete_task", {"list_id": "list-1", "task_id": "task-1"}),
+            ("todo_delete_task", {"list_id": "list-1", "task_id": "task-1"}),
+        ]
+        for name, args in calls:
+            result = await self._call(name, args)
+            self.assertTrue(result.is_error, msg=name)
+            self.assertIn("Configuração de acesso inválida", _text(result), msg=name)
+        self.assertEqual(self.graph.writes, [])
+        self.assertEqual(
+            core.settings_path().read_text(encoding="utf-8"), "{ isto não é json"
+        )
+
+        # ...e as de leitura seguem funcionando.
+        listed = self._payload(
+            await self._call("todo_list_tasks", {"list_id": "list-1"})
+        )
+        self.assertEqual([t["id"] for t in listed["tasks"]], ["task-1", "task-2"])
+        self.assertFalse(any(m in WRITE_METHODS for m, _ in self.graph.requests))
 
     async def test_settings_are_read_every_call(self) -> None:
         """Sem cache: salvar settings vale já na chamada seguinte."""
@@ -991,35 +1033,123 @@ class StdioProbeTests(unittest.TestCase):
         self.assertNotIn("Traceback", text)
 
     def test_raw_stdio_one_line_json_no_extra_stdout(self) -> None:
+        """Probe cru determinístico: espera a resposta de cada id antes de seguir.
+
+        Mandar initialize + initialized + tools/list de uma vez e fechar o stdin
+        fazia o servidor sair (EOF) antes de responder o tools/list -> flake de
+        StopIteration no id=3. Aqui cada requisição é escrita depois de ler a
+        resposta anterior, com timeout; o stdin só fecha no fim.
+        """
+        import queue
         import subprocess
 
         home = tempfile.mkdtemp(prefix="todof4-raw-")
-        requests = (
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":'
-            '{"protocolVersion":"2025-06-18","capabilities":{},'
-            '"clientInfo":{"name":"probe","version":"0.1.0"}}}\n'
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
-            '{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}\n'
-        )
+        stderr_path = Path(home) / "stderr.log"
+        lines: list[str] = []
+        pending: "queue.Queue[str | None]" = queue.Queue()
+        initialize = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "probe", "version": "0.1.0"},
+            },
+        }
+        initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        list_tools = {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}}
+        timeout = 30.0
+
+        def pump(stream) -> None:
+            for raw in stream:
+                text = raw.decode("utf-8").rstrip("\r\n")
+                if text.strip():
+                    lines.append(text)
+                    pending.put(text)
+            pending.put(None)
+
+        proc = None
+        reader = None
+        stderr_handle = None
+        stderr_text = ""
         try:
-            proc = subprocess.run(
+            stderr_handle = stderr_path.open("wb")
+            proc = subprocess.Popen(
                 [self._python(), str(ROOT / "mcp_server.py")],
-                input=requests,
-                capture_output=True,
-                text=True,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stderr_handle,
                 env=self._env(home),
                 cwd=str(ROOT),
-                timeout=60,
+                bufsize=0,
             )
+            reader = threading.Thread(target=pump, args=(proc.stdout,), daemon=True)
+            reader.start()
+
+            def send(message: dict) -> None:
+                assert proc.stdin is not None
+                proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+                proc.stdin.flush()
+
+            def wait_for(request_id: int) -> dict:
+                deadline = time.monotonic() + timeout
+                while True:
+                    remaining = deadline - time.monotonic()
+                    self.assertGreater(
+                        remaining, 0, msg=f"timeout esperando resposta id={request_id}"
+                    )
+                    try:
+                        text = pending.get(timeout=remaining)
+                    except queue.Empty:
+                        self.fail(f"timeout esperando resposta id={request_id}")
+                    self.assertIsNotNone(
+                        text,
+                        msg=(
+                            f"servidor fechou o stdout antes de responder "
+                            f"id={request_id}: {stderr_path.read_text(errors='replace')[-2000:]}"
+                        ),
+                    )
+                    assert text is not None
+                    message = json.loads(text)  # cada linha é um JSON completo
+                    if message.get("id") == request_id:
+                        return message
+
+            send(initialize)
+            init_resp = wait_for(1)
+            self.assertEqual(init_resp["result"]["serverInfo"]["name"], "agendador-todo")
+
+            send(initialized)
+            send(list_tools)
+            tool_resp = wait_for(3)
+
+            assert proc.stdin is not None
+            proc.stdin.close()
+            proc.wait(timeout=timeout)
         finally:
+            if proc is not None:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(timeout=timeout)
+                if proc.stdout is not None:
+                    proc.stdout.close()
+                if proc.stdin is not None and not proc.stdin.closed:
+                    try:
+                        proc.stdin.close()
+                    except OSError:
+                        pass
+            if reader is not None:
+                reader.join(timeout=5)
+            if stderr_handle is not None:
+                stderr_handle.close()
+            if stderr_path.exists():
+                stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace")
             shutil.rmtree(home, ignore_errors=True)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr[-2000:])
-        lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
-        self.assertTrue(lines, msg=proc.stderr[-2000:])
-        for ln in lines:
-            json.loads(ln)  # cada linha é JSON válido; nada extra no stdout
-        # seleciona a resposta tools/list (id=3), não a capability 'tools' do initialize
-        tool_resp = next(json.loads(ln) for ln in lines if json.loads(ln).get("id") == 3)
+
+        self.assertEqual(proc.returncode, 0, msg=stderr_text[-2000:])
+        self.assertTrue(lines, msg=stderr_text[-2000:])
+        for line in lines:
+            json.loads(line)  # nada extra no stdout: toda linha é JSON válido
         tools = tool_resp["result"]["tools"]
         self.assertEqual(
             sorted(t["name"] for t in tools),

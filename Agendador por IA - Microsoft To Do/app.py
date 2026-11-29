@@ -185,6 +185,15 @@ def ai_access_card(settings: dict[str, bool]) -> str:
     """Checkboxes de permissão da IA (lidos/gravados em settings.json)."""
     write_checked = " checked" if settings.get("allow_write", True) else ""
     delete_checked = " checked" if settings.get("allow_delete", True) else ""
+    problem = core.settings_problem()
+    invalid_notice = ""
+    if problem:
+        invalid_notice = (
+            '<div class="notice bad"><strong>Configuração de acesso inválida; '
+            "escrita bloqueada até corrigir</strong>"
+            f'<div class="small">{html.escape(problem)} Salve as opções abaixo '
+            "para regravar o arquivo.</div></div>"
+        )
     write_badge = (
         '<span class="badge ok">ligada</span>'
         if settings.get("allow_write", True)
@@ -200,6 +209,7 @@ def ai_access_card(settings: dict[str, bool]) -> str:
   <h2>Acesso da IA (MCP)</h2>
   <p class="small muted">O OpenCode fala com o Microsoft To Do por um servidor MCP
      local. As opções valem já na próxima chamada, sem reiniciar nada.</p>
+  {invalid_notice}
   <form method="post" action="/config/ai-access">
     <label style="display:flex; gap:10px; align-items:flex-start;">
       <input type="checkbox" name="allow_write" value="on"{write_checked}
