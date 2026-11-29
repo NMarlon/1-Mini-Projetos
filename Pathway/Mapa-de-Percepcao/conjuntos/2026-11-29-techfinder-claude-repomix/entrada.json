@@ -1,0 +1,36 @@
+{
+  "mapas": [
+    {
+      "id": "01-utilidade-funcoes-pagas",
+      "titulo": "Mapa de Percepção de Utilidade Gratuita vs. Funções Pagas",
+      "horizontal": {
+        "negativo": "Utilidade Gratuita Baixa",
+        "positivo": "Utilidade Gratuita Alta"
+      },
+      "vertical": {
+        "negativo": "Poucas Funções Pagas",
+        "positivo": "Muitas Funções Pagas"
+      },
+      "pontos": [
+        {
+          "nome": "Tech Finder - FileFuse.exe",
+          "x": 8,
+          "y": 9,
+          "cor": "#8ED7F3"
+        },
+        {
+          "nome": "Claude",
+          "x": 2,
+          "y": 10,
+          "cor": "#CBA3E9"
+        },
+        {
+          "nome": "Repomix",
+          "x": 9,
+          "y": 9,
+          "cor": "#A9E5A2"
+        }
+      ]
+    }
+  ]
+}
