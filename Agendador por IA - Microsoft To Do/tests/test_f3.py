@@ -38,7 +38,7 @@ FAKE_GUID = "11111111-2222-3333-4444-555555555555"
         {
             "client_id": FAKE_GUID,
             "port": 8791,
-            "scopes": "Tasks.Read offline_access openid profile",
+            "scopes": "Tasks.ReadWrite User.Read offline_access openid profile",
             "authority": "consumers",
         }
     ),
@@ -65,7 +65,7 @@ class FakeTokenHandler(BaseHTTPRequestHandler):
                 200,
                 {
                     "token_type": "Bearer",
-                    "scope": "Tasks.Read offline_access openid profile",
+                    "scope": "Tasks.ReadWrite User.Read offline_access openid profile",
                     "expires_in": 3600,
                     "access_token": "access-new",
                     "refresh_token": "refresh-new",
@@ -135,7 +135,7 @@ class F3Tests(unittest.TestCase):
             refresh_expires_at=core.iso_now(
                 core.datetime.now(core.timezone.utc) + core.timedelta(days=90)
             ),
-            scopes="Tasks.Read offline_access openid profile",
+            scopes="Tasks.ReadWrite User.Read offline_access openid profile",
             client_id=FAKE_GUID,
         )
 
@@ -187,7 +187,8 @@ class F3Tests(unittest.TestCase):
         self.assertEqual(query["state"], [state])
         self.assertEqual(query["redirect_uri"], ["http://localhost:8791/callback"])
         self.assertIn("offline_access", query["scope"][0])
-        self.assertIn("Tasks.Read", query["scope"][0])
+        self.assertIn("Tasks.ReadWrite", query["scope"][0])
+        self.assertIn("User.Read", query["scope"][0])
         self.assertNotIn("client_secret", query)
 
     # 3) refresh com access token expirado renova e substitui o refresh token

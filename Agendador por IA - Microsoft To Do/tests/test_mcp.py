@@ -43,7 +43,7 @@ FAKE_GUID = "11111111-2222-3333-4444-555555555555"
         {
             "client_id": FAKE_GUID,
             "port": 8791,
-            "scopes": "Tasks.ReadWrite offline_access openid profile",
+            "scopes": "Tasks.ReadWrite User.Read offline_access openid profile",
             "authority": "consumers",
         }
     ),
@@ -404,7 +404,7 @@ def _save_test_token() -> None:
             account="marlon@example.com",
             last_refresh=core.iso_now(),
             refresh_expires_at=core.iso_now(),
-            scopes="Tasks.ReadWrite offline_access openid profile",
+            scopes="Tasks.ReadWrite User.Read offline_access openid profile",
             client_id=FAKE_GUID,
         )
     )
@@ -501,8 +501,26 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first["well_known"], "defaultList")
         self.assertFalse(first["is_shared"])
         self.assertTrue(lists[1]["is_shared"])
+        # default rápido: sem total/open/truncated e uma única chamada de listas
+        self.assertEqual(
+            set(first), {"id", "display_name", "well_known", "is_shared"}
+        )
+        list_reqs = [
+            p for m, p in self.graph.requests if p.startswith("/me/todo/lists")
+        ]
+        self.assertEqual(len(list_reqs), 1)
+        self.assertFalse(any("/tasks" in p for m, p in self.graph.requests))
+
+        # contagens continuam disponíveis sob demanda (fora do caminho crítico)
+        with_counts = self._payload(
+            await self._call("todo_list_lists", {"include_counts": True})
+        )
+        first = with_counts["lists"][0]
         self.assertEqual(first["total"], 3)
         self.assertEqual(first["open"], 2)
+        self.assertFalse(first["truncated"])
+        task_reqs = [p for m, p in self.graph.requests if "/tasks" in p]
+        self.assertEqual(len(task_reqs), 2)  # uma chamada por lista
 
     # --- todo_list_tasks ----------------------------------------------------
     async def test_todo_list_tasks_fields_and_select(self) -> None:

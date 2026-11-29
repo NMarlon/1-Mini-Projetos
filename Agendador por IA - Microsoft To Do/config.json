@@ -1,6 +1,6 @@
 {
   "client_id": "780ad287-54c0-483b-884b-6855eee704a8",
   "port": 8791,
-  "scopes": "Tasks.ReadWrite offline_access openid profile",
+  "scopes": "Tasks.ReadWrite User.Read offline_access openid profile",
   "authority": "consumers"
 }

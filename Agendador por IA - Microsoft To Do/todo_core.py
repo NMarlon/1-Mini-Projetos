@@ -42,7 +42,7 @@ GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 DEFAULT_AUTHORITY = "consumers"
 # Fonte única da mensagem acionável de sessão inválida (UI, keepalive, MCP).
 LOGIN_MESSAGE = "Abra INICIAR.bat e faça login no Agendador To Do."
-DEFAULT_SCOPES = "Tasks.Read offline_access openid profile"
+DEFAULT_SCOPES = "Tasks.ReadWrite User.Read offline_access openid profile"
 DEFAULT_PORT = 8791
 
 REFRESH_LIFETIME_DAYS = 90
@@ -933,25 +933,34 @@ def _force_refresh_access_token() -> str:
         raise ReauthRequired(LOGIN_MESSAGE) from exc
 
 
-def list_todo_lists(access_token: str) -> list[dict[str, Any]]:
+def list_todo_lists(
+    access_token: str, include_counts: bool = False
+) -> list[dict[str, Any]]:
+    """Lista as listas do To Do. Por padrão, uma única chamada ao Graph.
+
+    include_counts=False (default): só `GET /me/todo/lists?$top=100` — sem
+    contar tarefas de cada lista (N+1). include_counts=True mantém o
+    comportamento antigo (total/open/truncated por lista) fora do caminho
+    crítico do painel/MCP.
+    """
     lists, _ = _paginate("/me/todo/lists?$top=100", access_token)
     result: list[dict[str, Any]] = []
     for item in lists:
         list_id = str(item.get("id") or "")
         if not list_id:
             continue
-        total, open_count, truncated = count_list_tasks(access_token, list_id)
-        result.append(
-            {
-                "id": list_id,
-                "display_name": str(item.get("displayName") or "(sem nome)"),
-                "well_known": str(item.get("wellKnownListName") or "none"),
-                "is_shared": bool(item.get("isShared")),
-                "total": total,
-                "open": open_count,
-                "truncated": truncated,
-            }
-        )
+        entry: dict[str, Any] = {
+            "id": list_id,
+            "display_name": str(item.get("displayName") or "(sem nome)"),
+            "well_known": str(item.get("wellKnownListName") or "none"),
+            "is_shared": bool(item.get("isShared")),
+        }
+        if include_counts:
+            total, open_count, truncated = count_list_tasks(access_token, list_id)
+            entry["total"] = total
+            entry["open"] = open_count
+            entry["truncated"] = truncated
+        result.append(entry)
     return result
 
 

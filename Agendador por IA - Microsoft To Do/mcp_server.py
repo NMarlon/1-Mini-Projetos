@@ -156,15 +156,21 @@ server = MCPServer(
     title="Listar listas do Microsoft To Do",
     description=(
         "Lista todas as listas de tarefas do Microsoft To Do do usuário (somente "
-        "leitura). Devolve id, display_name, well_known, is_shared, total, open, "
-        "truncated. Use o id retornado em todo_list_tasks. Não modifica nada."
+        "leitura). Devolve id, display_name, well_known, is_shared. Por padrão "
+        "é rápido (uma única chamada); include_counts=true acrescenta total, "
+        "open e truncated por lista (uma chamada extra por lista, mais lento). "
+        "Use o id retornado em todo_list_tasks. Não modifica nada."
     ),
     annotations=READ_ONLY,
 )
-def todo_list_lists() -> CallToolResult:
+def todo_list_lists(include_counts: bool = False) -> CallToolResult:
     # list_todo_lists não é reescrita; a renovação-401 vem do _with_refresh do núcleo.
     return _run(
-        lambda token: {"lists": core._with_refresh(core.list_todo_lists, token)}
+        lambda token: {
+            "lists": core._with_refresh(
+                core.list_todo_lists, token, include_counts=include_counts
+            )
+        }
     )
 
 

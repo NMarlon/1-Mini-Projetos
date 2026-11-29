@@ -66,6 +66,8 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size:13px; }
 .btn.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
 .btn.danger { background:var(--bad); }
 .btn.small { padding:6px 11px; font-size:13px; }
+.btn:disabled { opacity:.62; cursor:wait; }
+.btn.secondary:disabled { background:transparent; }
 input[type=text] { width:100%; padding:10px 12px; font-size:15px;
        border:1px solid var(--line); border-radius:8px; background:var(--bg);
        color:var(--ink); font-family: ui-monospace, Consolas, monospace; }
@@ -152,8 +154,8 @@ def tutorial_block() -> str:
     <li><strong>Autenticação → Permitir fluxos de cliente público: Sim</strong> →
         <strong>Salvar</strong>.</li>
     <li><strong>Permissões de API → Microsoft Graph → Delegadas</strong>:
-        <code>Tasks.ReadWrite</code>, <code>offline_access</code>,
-        <code>openid</code>, <code>profile</code>.</li>
+        <code>Tasks.ReadWrite</code>, <code>User.Read</code>,
+        <code>offline_access</code>, <code>openid</code>, <code>profile</code>.</li>
     <li>Colar o Client ID na tela de setup (ou conferir o que já está em
         <code>config.json</code>).</li>
   </ol>
@@ -308,16 +310,21 @@ def login_page(port: int, error: str = "", detail: str = "") -> Response:
   <h2>Entrar com a conta Microsoft</h2>
   <p>O login abre no seu navegador e volta para
      <code>http://localhost:{port}/callback</code>. O escopo pedido é
-     <strong>leitura e escrita</strong> de tarefas (<code>Tasks.ReadWrite</code>).
+     <strong>leitura e escrita</strong> de tarefas (<code>Tasks.ReadWrite</code>)
+     e <code>User.Read</code> (para mostrar o e-mail da conta).
      Quem pode escrever é controlado pelas opções de acesso da IA abaixo.</p>
   {notice}{details}
   <div class="actions">
-    <a class="btn" href="/login">Entrar com Microsoft</a>
+    <form method="get" action="/login" style="margin:0"
+          onsubmit="var b=document.getElementById('login-btn');
+                    b.disabled=true; b.textContent='Entrando…';">
+      <button class="btn" id="login-btn" type="submit">Entrar com Microsoft</button>
+    </form>
     <a class="btn secondary" href="/setup">Trocar Client ID</a>
     <a class="btn secondary" href="#como-conectar">Como conectar</a>
   </div>
-  <p class="small muted">Se a janela da Microsoft não abrir, use o botão acima
-     novamente. O consentimento pede “Ler e gravar suas tarefas e listas de tarefas”.</p>
+  <p class="small muted">Clique uma vez: o botão fica desativado enquanto a janela
+     da Microsoft abre. Se ela não abrir, recarregue esta página e tente de novo.</p>
 </div>
 
 {ai_access_card(core.load_settings())}
@@ -359,18 +366,17 @@ def dashboard_page(
     else:
         rows = []
         for item in lists:
-            total = f"{item['total']}+" if item["truncated"] else str(item["total"])
             shared = " <span class=\"badge\">compartilhada</span>" if item["is_shared"] else ""
             rows.append(
                 "<tr>"
                 f"<td>{html.escape(item['display_name'])}{shared}</td>"
-                f'<td class="num">{total}</td>'
-                f'<td class="num">{item["open"]}</td>'
+                f"<td class=\"mono small\">{html.escape(item['id'])}</td>"
+                f"<td class=\"mono small\">{html.escape(item['well_known'])}</td>"
                 "</tr>"
             )
         table = (
-            "<table><thead><tr><th>Lista</th><th class=\"num\">Tarefas</th>"
-            "<th class=\"num\">Abertas</th></tr></thead><tbody>"
+            "<table><thead><tr><th>Lista</th><th>ID</th>"
+            "<th>wellKnownListName</th></tr></thead><tbody>"
             + "".join(rows)
             + "</tbody></table>"
         )
@@ -405,8 +411,10 @@ def dashboard_page(
 
 <div class="card">
   <h2>Listas do Microsoft To Do</h2>
-  <p class="small muted">Contagem via Graph (<code>Tasks.ReadWrite</code>).
-     “Abertas” = tarefas com status diferente de <code>completed</code>.</p>
+  <p class="small muted">Lista única e rápida via Graph (<code>Tasks.ReadWrite</code>):
+     nome, id e <code>wellKnownListName</code>, sem contar tarefas lista por lista.
+     Para contagem sob demanda, use a tool <code>todo_list_lists</code> com
+     <code>include_counts=true</code>.</p>
   {table}
 </div>
 
@@ -430,11 +438,17 @@ def error_page(title: str, message: str, detail: str = "") -> Response:
 
 def _oauth_hint(error: str, description: str) -> str:
     text = f"{error} {description}".lower()
+    if "server_error" in text or "temporarily_unavailable" in text:
+        return (
+            "A Microsoft devolveu um erro temporário (server_error). Se a "
+            "primeira tentativa já concluiu o login, volte ao painel e clique "
+            "em Atualizar; evite clicar em 'Entrar' duas vezes."
+        )
     if "aadsts65001" in text or "consent" in text:
         return (
             "A Microsoft exige consentimento para as permissões. No Entra, confira "
-            "Tasks.ReadWrite + offline_access/openid/profile em API permissions "
-            "(Delegadas) e tente de novo."
+            "Tasks.ReadWrite + User.Read + offline_access/openid/profile em API "
+            "permissions (Delegadas) e tente de novo."
         )
     if "aadsts50011" in text or "redirect" in text:
         return (
@@ -496,7 +510,7 @@ def create_app() -> Flask:
 
         def load(force: bool = False) -> list[dict[str, Any]]:
             token = core.get_access_token(config, force_refresh=force)
-            return core.list_todo_lists(token)
+            return core.list_todo_lists(token, include_counts=False)
 
         error = ""
         lists: list[dict[str, Any]] | None = None
@@ -593,10 +607,16 @@ def create_app() -> Flask:
         if request.args.get("error"):
             error = request.args.get("error", "")
             description = request.args.get("error_description", "")
+            detail_lines = [f"error: {error or '(vazio)'}"]
+            detail_lines.append(
+                f"error_description: {description}"
+                if description
+                else "error_description: (a Microsoft não enviou detalhe)"
+            )
             return error_page(
                 "Login recusado",
                 _oauth_hint(error, description),
-                f"{error}\n{description}",
+                "\n".join(detail_lines),
             )
         state = request.args.get("state", "")
         code = request.args.get("code", "")
