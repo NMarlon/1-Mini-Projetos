@@ -6,15 +6,15 @@ arquivo de dados. Saída: **PNG 2400×1600 + SVG** por mapa, no estilo do gabari
 
 ## Como usar
 
-1. Edite `dados/entrada.json` (é a única fonte dos pontos — o script não sorteia nada).
+1. Cada conjunto vive em `conjuntos/<data>-<nome>/`, com `entrada.json` e `saida/`.
+   Edite o `entrada.json` do conjunto (é a única fonte dos pontos — o script não sorteia).
 2. Rode, na pasta do projeto:
 
    ```
-   .\.venv\Scripts\python.exe src\mapa_percepcao.py
+   .\.venv\Scripts\python.exe src\mapa_percepcao.py --entrada conjuntos\<pasta>\entrada.json --saida conjuntos\<pasta>\saida
    ```
 
-3. Os arquivos saem em `saida/`, um par por mapa: `NN-id.png` e `NN-id.svg`.
-   Opcional: `--entrada <arquivo.json>` e `--saida <pasta>`.
+3. Os arquivos saem em `conjuntos/<pasta>/saida/`, um par por mapa: `NN-id.png` e `NN-id.svg`.
 
 ## Formato dos dados
 
@@ -39,17 +39,13 @@ arquivo de dados. Saída: **PNG 2400×1600 + SVG** por mapa, no estilo do gabari
   o traço dos dois eixos é desenhado só fora dos discos — some atrás da bolha, sem
   vão branco, e reaparece na borda.
 
-## Mapas de 2026-11-28 (dados do Marlon, notas cruas)
+## Conjuntos
 
-| # | Par | FileFuse | Cores com Dicas | MitAi |
-|---|---|---|---|---|
-| 1 | Qualidade × Preço | 8,10 | 6,8 | 7,5 |
-| 2 | Funcionalidade × Preço | 10,10 | 4,6 | 9,5 |
-| 3 | Preço × Segurança e Confiabilidade | 10,8 | 10,9 | 9,5 |
-| 4 | Utilidade Gratuita × Funções Pagas | 10,10 | 9,3 | 7,9 |
-| 5 | Visual × Desempenho | 9,8 | 6,7 | 8,7 |
+| Pasta | O que é | Situação |
+|---|---|---|
+| `conjuntos/2026-11-28-filefuse-cores-mitai/` | 5 mapas de três produtos próprios | arquivado — a S03 devolveu: o mapa pedia a marca Tech Finder + 2 concorrentes |
 
-O par "preço vs. desempenho" não foi desenhado: o Marlon não passou notas.
+O próximo conjunto (marca **Tech Finder** + concorrentes reais) ainda não tem dados.
 
 ## Reinstalar do zero
 
@@ -60,9 +56,8 @@ python -m venv .venv
 
 Requisito fixado: `matplotlib==3.11.2` (mesma versão ⇒ PNG e SVG idênticos byte a byte).
 
-## Estado (2026-11-28)
+## Estado (2026-11-29)
 
-T-PTH-001 a T-PTH-006 concluídas e medidas: 5 PNG 2400×1600 + 5 SVG,
-determinísticos, 20/20 pontas de seta fora das bolhas, posições conferidas pixel a
-pixel. Parecer visual final: **pronto para entregar** (8,0–9,0). Aguardando o
-Marlon validar e, se quiser, passar as notas do par "preço vs. desempenho".
+T-PTH-001 a T-PTH-006 concluídas e medidas; o conjunto 2026-11-28 foi arquivado em
+`conjuntos/` e a S03 foi devolvida pela instrutora. Aguardando o Marlon definir os
+dois concorrentes reais e as notas para o conjunto da marca Tech Finder.

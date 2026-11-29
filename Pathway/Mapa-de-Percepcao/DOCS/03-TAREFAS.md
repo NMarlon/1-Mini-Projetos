@@ -76,7 +76,20 @@ Legenda: 🟢 feito e medido · 🟡 em andamento · 🔴 bloqueado · ⚪ não 
   título e nomes OK. Nits não bloqueantes: halo branco de 2–4 px nos nomes e haste
   de 12–13 px nas setas dos mapas 02/03.
 
-## Pendente do Marlon
+## T-PTH-008 · Revisão da S03 — marca Tech Finder + 2 concorrentes ⚪
+
+> A partir de 29/11, dados e saídas vivem em `conjuntos/<pasta>/`; os caminhos
+> citados nas T-PTH-001..006 são do layout antigo (histórico).
+
+- **Feedback da instrutora (29/11):** o mapa precisava da **marca escolhida na
+  semana 1 (Tech Finder)** e de **dois concorrentes reais**; o entregue mostra três
+  produtos (FileFuse, Cores com Dicas, MitAi). Também faltou a parte C: 3 razões
+  para o posicionamento + como ele se conecta à SWOT, e a relação mapa × SWOT
+  (≥ 100 palavras).
+- **Pendente do Marlon:** definir os dois concorrentes e as notas; o gerador já
+  aceita o novo conjunto.
+
+## Pendente do conjunto arquivado (histórico)
 
 1. Validar as 5 imagens.
 2. Passar as notas do par **"preço vs. desempenho"**, se quiser o sexto mapa — sem
