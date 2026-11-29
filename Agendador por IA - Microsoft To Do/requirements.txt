@@ -1,13 +1,14 @@
-# P-08 / F3 — dependências pinadas (Python 3.11.9)
+# P-08 / F4 — dependências pinadas (Python 3.11.9)
 # Instalar com PYTHONPATH limpo:
 #   .venv\Scripts\python.exe -m pip install -r requirements.txt
-# F3 não usa MCP; DPAPI via ctypes (sem pywin32).
+# F3 usa Flask + requests; F4 usa MCP (stdio) sobre todo_core. DPAPI via ctypes (sem pywin32).
 blinker==1.9.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 Flask==3.1.3
 idna==3.20
 itsdangerous==2.2.0
+mcp==2.3.0
 requests==2.34.2
 urllib3==2.8.0
 Werkzeug==3.1.9

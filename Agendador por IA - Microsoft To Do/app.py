@@ -117,6 +117,61 @@ def render(title: str, body: str, logged_in: bool = False, status: int = 200) ->
     return Response(page, status=status, mimetype="text/html; charset=utf-8")
 
 
+def tutorial_block() -> str:
+    """Tutorial "Como conectar (uma vez)" — mesma âncora em todas as telas."""
+    config = core.load_config()
+    client_line = (
+        "Este projeto <strong>já está configurado</strong> com o Client ID "
+        f"<code>{html.escape(config.client_id)}</code> em <code>config.json</code>. "
+        "O tutorial serve para <strong>recriar o registro em outra máquina</strong> "
+        "ou <strong>conferir as permissões</strong> do registro atual."
+        if config.client_configured
+        else
+        "Este projeto ainda não tem Client ID salvo. Use o tutorial abaixo para criar "
+        "o registro e depois cole o <strong>ID do aplicativo (cliente)</strong> na "
+        "tela de setup."
+    )
+    return f"""
+<div class="card" id="como-conectar">
+  <h2>Como conectar (uma vez)</h2>
+  <p>{client_line}</p>
+  <div class="notice">
+    O app registration fica na sua <strong>conta pessoal</strong> (Microsoft), no
+    <strong>Diretório Padrão</strong>. Não use conta corporativa/escolar.
+  </div>
+  <ol class="small">
+    <li>Abra <code>https://entra.microsoft.com</code> com a <strong>conta pessoal</strong>,
+        no <strong>Diretório Padrão</strong>.</li>
+    <li><strong>Registros de aplicativo → Novo registro</strong>.</li>
+    <li>Nome: <code>Agendador To Do (local)</code>; tipo de conta:
+        <strong>Somente contas pessoais da Microsoft</strong>.</li>
+    <li>Redirect URI: plataforma <strong>Aplicativos móveis e de desktop</strong> →
+        <code>http://localhost:{config.port}/callback</code>.</li>
+    <li><strong>Registrar</strong>; copie o <strong>ID do aplicativo (cliente)</strong>.</li>
+    <li><strong>Autenticação → Permitir fluxos de cliente público: Sim</strong> →
+        <strong>Salvar</strong>.</li>
+    <li><strong>Permissões de API → Microsoft Graph → Delegadas</strong>:
+        <code>Tasks.ReadWrite</code>, <code>offline_access</code>,
+        <code>openid</code>, <code>profile</code>.</li>
+    <li>Colar o Client ID na tela de setup (ou conferir o que já está em
+        <code>config.json</code>).</li>
+  </ol>
+  <p class="small muted">A porta é ignorada no matching de loopback (RFC 8252), então
+     se o app subir em 8792 o mesmo registro continua valendo; o path
+     <code>/callback</code> precisa ser igual. A tela de consentimento pode dizer
+     “app não verificado” — é esperado para um app pessoal.</p>
+</div>
+"""
+
+
+def tutorial_page() -> Response:
+    body = f"""
+{tutorial_block()}
+<div class="actions"><a class="btn" href="/">Voltar</a></div>
+"""
+    return render("Como conectar", body)
+
+
 def setup_page(port: int, error: str = "", value: str = "") -> Response:
     redirect_uri = f"http://localhost:{port}/callback"
     notice = ""
@@ -137,32 +192,10 @@ def setup_page(port: int, error: str = "", value: str = "") -> Response:
     <div class="actions"><button class="btn" type="submit">Salvar Client ID</button></div>
   </form>
   <p class="small muted">O Client ID não é segredo (public client) e fica em
-     <code>config.json</code>.</p>
+     <code>config.json</code>. A redirect URI esperada é
+     <code>{html.escape(redirect_uri)}</code> — detalhes no tutorial abaixo.</p>
 </div>
-
-<div class="card">
-  <h2>No portal do Entra, registre exatamente esta Redirect URI</h2>
-  <p>Plataforma <strong>“Mobile and desktop applications”</strong>
-     (public client/native), redirect:</p>
-  <span class="code" id="redirect">{html.escape(redirect_uri)}</span>
-  <p class="small muted">A porta é ignorada no matching de loopback (RFC 8252), então
-     se o app subir em 8792 o mesmo registro continua valendo. O path
-     <code>/callback</code> precisa ser igual.</p>
-  <h3>Passos</h3>
-  <ol class="small">
-    <li>Abra <code>https://entra.microsoft.com</code> com a conta pessoal do To Do.</li>
-    <li><strong>Entra ID → App registrations → New registration</strong>.</li>
-    <li>Supported account types: <strong>Personal Microsoft accounts only</strong>.</li>
-    <li>Redirect URI: plataforma <strong>Mobile and desktop applications</strong> e
-        cole a URI acima.</li>
-    <li>Register → copie o <strong>Application (client) ID</strong> e cole aqui.</li>
-    <li>Authentication → <strong>Allow public client flows: Yes</strong> → Save.</li>
-    <li>API permissions → Microsoft Graph → Delegated: <code>Tasks.Read</code>;
-        OpenId: <code>offline_access</code>, <code>openid</code>, <code>profile</code>.</li>
-  </ol>
-  <p class="small muted">A tela de consentimento pode dizer “app não verificado” —
-     é esperado para um app pessoal.</p>
-</div>
+{tutorial_block()}
 """
     return render("Configuração", body)
 
@@ -178,16 +211,20 @@ def login_page(port: int, error: str = "", detail: str = "") -> Response:
 <div class="card">
   <h2>Entrar com a conta Microsoft</h2>
   <p>O login abre no seu navegador e volta para
-     <code>http://localhost:{port}/callback</code>. O escopo é
-     <strong>somente leitura</strong> de tarefas (<code>Tasks.Read</code>).</p>
+     <code>http://localhost:{port}/callback</code>. O escopo pedido é
+     <strong>leitura e escrita</strong> de tarefas (<code>Tasks.ReadWrite</code>) —
+     nesta fase o app só lê; criar/editar virá depois.</p>
   {notice}{details}
   <div class="actions">
     <a class="btn" href="/login">Entrar com Microsoft</a>
     <a class="btn secondary" href="/setup">Trocar Client ID</a>
+    <a class="btn secondary" href="#como-conectar">Como conectar</a>
   </div>
   <p class="small muted">Se a janela da Microsoft não abrir, use o botão acima
-     novamente. O consentimento pede “Ler suas tarefas e listas de tarefas”.</p>
+     novamente. O consentimento pede “Ler e gravar suas tarefas e listas de tarefas”.</p>
 </div>
+
+{tutorial_block()}
 """
     return render("Entrar", body)
 
@@ -262,13 +299,14 @@ def dashboard_page(
       <button class="btn secondary small" type="submit">Renovar token agora</button>
     </form>
     <a class="btn secondary small" href="/">Atualizar listas</a>
+    <a class="btn secondary small" href="/como-conectar">Como conectar</a>
   </div>
 </div>
 
 <div class="card">
   <h2>Listas do Microsoft To Do</h2>
   <p class="small muted">Contagem via Graph, somente leitura
-     (<code>Tasks.Read</code>). “Abertas” = tarefas com status diferente de
+     (<code>Tasks.ReadWrite</code>). “Abertas” = tarefas com status diferente de
      <code>completed</code>.</p>
   {table}
 </div>
@@ -294,7 +332,8 @@ def _oauth_hint(error: str, description: str) -> str:
     if "aadsts65001" in text or "consent" in text:
         return (
             "A Microsoft exige consentimento para as permissões. No Entra, confira "
-            "Tasks.Read + offline_access/openid/profile em API permissions e tente de novo."
+            "Tasks.ReadWrite + offline_access/openid/profile em API permissions "
+            "(Delegadas) e tente de novo."
         )
     if "aadsts50011" in text or "redirect" in text:
         return (
@@ -387,6 +426,10 @@ def create_app() -> Flask:
     @app.get("/setup")
     def setup_get() -> Response:
         return redirect("/")
+
+    @app.get("/como-conectar")
+    def como_conectar() -> Response:
+        return tutorial_page()
 
     @app.post("/setup")
     def setup_post() -> Response:
