@@ -1,0 +1,11 @@
+.venv/
+data/
+*.bin
+token*
+.env
+__pycache__/
+config.local.json
+status.json
+runtime.json
+logs/
+*.log

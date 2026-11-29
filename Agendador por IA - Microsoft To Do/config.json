@@ -1,0 +1,6 @@
+{
+  "client_id": "",
+  "port": 8791,
+  "scopes": "Tasks.Read offline_access openid profile",
+  "authority": "consumers"
+}
