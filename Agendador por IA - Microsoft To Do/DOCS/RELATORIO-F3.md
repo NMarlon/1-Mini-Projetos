@@ -139,7 +139,7 @@ $env:PYTHONPATH=$null
 # Python 3.11.9; .venv Python 3.11.9; PYTHONPATH limpo (harness injetava site-packages)
 
 # testes
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_f3.py -v
 # → Ran 8 tests in ~1.2s, OK
 .\.venv\Scripts\python.exe -m py_compile todo_core.py app.py keepalive.py _env.py tests\test_f3.py
 
