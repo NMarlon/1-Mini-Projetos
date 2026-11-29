@@ -124,3 +124,148 @@ exibindo o traceback antigo em `mcp list` (cache do processo). Um toque no
 2. Validar listas reais e o probe sem token → com token.
 3. Só então T-P08-004 (tools de escrita), com confirmação explícita e testes de
    somente-leitura preservados.
+
+---
+
+# Parte 2 — T-P08-004 · Escrita no To Do (tools + modos + audit)
+
+Data: 2026-11-29
+Executor: OpenCode
+Identidade de commit: `EXECUTOR-P08 <p08@2gestor.local>`
+Escopo: 4 tools de escrita no MCP, bloqueios por `settings.json` local, auditoria
+`audit.jsonl` e controles no app. **Sem login real e sem Graph real** (fake local).
+
+## 1. Status
+
+- **37/37** testes OK (8 da F3 + 29 da F4).
+- 7 tools no servidor: 3 de leitura preservadas + `todo_create_task`,
+  `todo_update_task`, `todo_complete_task`, `todo_delete_task`.
+- `settings.json` em `%LOCALAPPDATA%\AgendadorToDo` criado com
+  `allow_write=true` e `allow_delete=true`; lido **a cada chamada** (sem cache).
+- `opencode mcp list` → `✓ todo connected`.
+- Nenhum token em `audit.jsonl`, log ou resposta de tool.
+- Commit local, sem push.
+
+## 2. O que mudou
+
+### `todo_core.py`
+- `settings_path()`, `load_settings()` (sem cache, cria defaults se faltar),
+  `save_settings()`, `DEFAULT_SETTINGS`.
+- `audit_path()`, `audit(action, list_id, task_id, title)`,
+  `read_audit(limit=20)` — JSONL com `at` UTC, ação, IDs e título; falha de
+  auditoria não derruba a operação.
+- `_graph_request(method, url, access_token, json_body, attempts=3)`:
+  401 → um `force_refresh` e nova tentativa; 429 → `Retry-After` (1–10 s);
+  204/sem corpo → `{}`; 403/404 com dica acionável; nenhum header/token em log.
+- `create_task` (POST, título obrigatório, `body`/`due_date`/`importance`
+  opcionais), `update_task` (PATCH só com `title|body|dueDateTime|importance`),
+  `complete_task` (PATCH `status=completed`), `delete_task` (DELETE →
+  `{"deleted": true}`).
+- Validações: título vazio, `importance` fora de low/normal/high, data vazia,
+  campo desconhecido e PATCH sem campos retornam `GraphError` curto.
+
+### `mcp_server.py`
+- 4 tools novas com `_access_blocked()` lendo `settings.json` antes do token:
+  `allow_write=false` → “Escrita desativada no app…”; `allow_delete=false` →
+  “Exclusão desativada no app. Ligue 'IA pode apagar'…”.
+- `ToolAnnotations(readOnlyHint=False)` nas 4; `destructiveHint=True` só no delete.
+- Descrições mandam confirmar antes de apagar e explicam `due_date`/`importance`.
+- Instruções do servidor atualizadas; versão 1.1.0; logs só em stderr.
+
+### `app.py`
+- Card **“Acesso da IA (MCP)”** com os checkboxes “IA pode criar/editar/concluir”
+  e “IA pode apagar” (marcados conforme `settings.json`, default ligados) e o
+  aviso “Com estas opções ligadas, o OpenCode pode alterar/apagar tarefas reais.
+  Desmarque para bloquear.”
+- `POST /config/ai-access` grava `settings.json` (redireciona para `/`).
+- Card **“Últimas alterações”** com as 20 linhas de `audit.jsonl` (hora, ação,
+  título), mais recentes primeiro. Visível no painel logado.
+- Card de acesso também aparece em setup e login; tutorial mantém
+  `Tasks.ReadWrite`; textos de “nesta fase só lê” removidos.
+
+### `tests/test_mcp.py`
+- Fake Graph agora aceita GET/POST/PATCH/DELETE, guarda corpo e tarefas, e
+  devolve 401/429 uma vez também na escrita.
+- 12 testes novos (settings, bloqueios, fluxo full + audit, título vazio,
+  update sem campos, 401/429 de escrita, leitura no modo full).
+- Probes stdio ajustados para 7 tools e annotations.
+
+## 3. Evidência medida
+
+```text
+.venv/Scripts/python.exe -m unittest discover -s tests
+→ Ran 37 tests in 7.132s — OK
+
+probe stdio (initialize + tools/list), sem token:
+→ 7 tools; readOnly=True nas 3 de leitura; todo_delete_task destructive=True
+
+GET /health (app de teste em 127.0.0.1:8899, --no-browser)
+→ 200 {"status":"ok","app":"agendador-todo","client_id_configured":true,...}
+GET /        → 200; checkboxes name="allow_write"/"allow_delete" e o aviso
+GET /        → 200; tutorial "Como conectar (uma vez)" + Tasks.ReadWrite
+
+POST /config/ai-access sem campos → 302; settings {false,false}
+POST /config/ai-access ambos      → 302; settings {true,true}
+
+opencode mcp list → ✓ todo connected
+%LOCALAPPDATA%\AgendadorToDo\settings.json → {"allow_write": true, "allow_delete": true}
+```
+
+## 4. Testes
+
+- `tests/test_f3.py`: 8/8 (inalterado).
+- `tests/test_mcp.py`: 29/29, incluindo:
+  - 3 leituras preservadas (campos, `$select`, filtro, paginação, checklist);
+  - bloqueio total com `allow_write=false` (nenhum POST/PATCH/DELETE);
+  - create/update/complete OK e delete bloqueado com `allow_delete=false`;
+  - fluxo full com audit na ordem `create → update → complete → delete`;
+  - título vazio e update sem campos não chamam o Graph;
+  - 401 força 1 refresh e repete; 429 espera `Retry-After` e repete;
+  - settings round-trip, defaults criados e leitura sem cache;
+  - audit sem `access-old`/`access-refreshed`/`Bearer`/`Authorization`;
+  - stdio SDK e stdio cru listando 7 tools.
+- Total: **37/37**.
+
+## 5. Aceite
+
+- [x] Todos os testes OK (37/37).
+- [x] Leitura (`allow_write=false`) bloqueia as 4 tools de escrita; Graph sem escrita.
+- [x] Delete só com `allow_delete=true`; mensagem acionável quando desligado.
+- [x] Audit com create/update/complete/delete na ordem e sem segredo.
+- [x] 7 tools registradas; probe stdio confirma.
+- [x] `opencode mcp list` → `todo connected`.
+- [x] `/health` 200 e `/` 200 com os checkboxes.
+- [x] `settings.json` real criado fora do repo com os dois `true`.
+- [x] Commit só da pasta, sem push.
+
+## 6. Não medido / limites
+
+- **Login real e Graph real não usados**: consentimento `Tasks.ReadWrite`, criação
+  real e delete real não validados nesta tarefa.
+- O processo do OpenCode que já estava conectado mantém a lista antiga de tools
+  até reconectar o MCP; o probe stdio independente (e o teste) já vê as 7.
+- “Confirmação antes de apagar” é instrução no prompt/descrição da tool + audit;
+  não há trava técnica além de `allow_delete`.
+- `settings.json` corrompido cai nos defaults (True) e é regravado no próximo
+  POST da UI; não há fail-closed automático.
+- App rodou para verificação em 8899 (8791 não estava em uso); a instância de
+  teste foi encerrada e `runtime.json` removido.
+
+## 7. Riscos
+
+1. Sem `Tasks.ReadWrite` delegada no Entra, o 403/consentimento aparece no login
+   ou na primeira escrita; as mensagens apontam o caminho.
+2. Token antigo com `Tasks.Read` continua bloqueando escrita até novo login.
+3. `allow_write`/`allow_delete` são globais (não por lista); um agente com acesso
+   total pode apagar qualquer tarefa se `allow_delete` estiver ligado.
+4. O fake Graph não reproduz regras reais de `dueDateTime` (fração de segundo,
+   fuso); a primeira escrita real deve ser uma tarefa de teste.
+5. MCP conectado antes da edição não recarrega tools sozinho.
+
+## 8. Próximo passo
+
+1. Marlon confirma `Tasks.ReadWrite` (Delegadas) e faz login real por `INICIAR.bat`.
+2. Criar uma tarefa de teste e concluir; conferir “Últimas alterações”.
+3. Apagar a tarefa de teste só depois de confirmar que `allow_delete` está ligado.
+4. Avaliar no futuro: limites por lista, reabrir tarefa concluída e tools de lista
+   (fora do escopo desta fase).

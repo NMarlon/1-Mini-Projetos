@@ -1,6 +1,7 @@
-"""UI local do Agendador To Do (P-08 / F3).
+"""UI local do Agendador To Do (P-08 / T-P08-004).
 
-Flask em 127.0.0.1 (8791, fallback 8792). Sem MCP nesta fase.
+Flask em 127.0.0.1 (8791, fallback 8792). Inclui o controle de acesso da IA
+(settings.json) e a lista "Últimas alterações" (audit.jsonl).
 """
 from __future__ import annotations
 
@@ -172,6 +173,90 @@ def tutorial_page() -> Response:
     return render("Como conectar", body)
 
 
+AI_ACTION_LABELS = {
+    "create": "Criada",
+    "update": "Editada",
+    "complete": "Concluída",
+    "delete": "Apagada",
+}
+
+
+def ai_access_card(settings: dict[str, bool]) -> str:
+    """Checkboxes de permissão da IA (lidos/gravados em settings.json)."""
+    write_checked = " checked" if settings.get("allow_write", True) else ""
+    delete_checked = " checked" if settings.get("allow_delete", True) else ""
+    write_badge = (
+        '<span class="badge ok">ligada</span>'
+        if settings.get("allow_write", True)
+        else '<span class="badge off">bloqueada</span>'
+    )
+    delete_badge = (
+        '<span class="badge ok">ligada</span>'
+        if settings.get("allow_delete", True)
+        else '<span class="badge off">bloqueado</span>'
+    )
+    return f"""
+<div class="card" id="acesso-ia">
+  <h2>Acesso da IA (MCP)</h2>
+  <p class="small muted">O OpenCode fala com o Microsoft To Do por um servidor MCP
+     local. As opções valem já na próxima chamada, sem reiniciar nada.</p>
+  <form method="post" action="/config/ai-access">
+    <label style="display:flex; gap:10px; align-items:flex-start;">
+      <input type="checkbox" name="allow_write" value="on"{write_checked}
+             style="margin-top:4px">
+      <span>IA pode criar/editar/concluir {write_badge}</span>
+    </label>
+    <label style="display:flex; gap:10px; align-items:flex-start;">
+      <input type="checkbox" name="allow_delete" value="on"{delete_checked}
+             style="margin-top:4px">
+      <span>IA pode apagar {delete_badge}</span>
+    </label>
+    <div class="notice warn">
+      Com estas opções ligadas, o OpenCode pode alterar/apagar tarefas reais.
+      Desmarque para bloquear.
+    </div>
+    <div class="actions">
+      <button class="btn" type="submit">Salvar acesso da IA</button>
+    </div>
+  </form>
+</div>
+"""
+
+
+def audit_card(limit: int = core.AUDIT_MAX_READ) -> str:
+    """Últimas alterações feitas pela IA (audit.jsonl), mais recentes primeiro."""
+    entries = core.read_audit(limit)
+    if not entries:
+        table = '<p class="muted">Nenhuma alteração registrada ainda.</p>'
+    else:
+        rows = []
+        for item in reversed(entries):
+            action = AI_ACTION_LABELS.get(
+                item.get("action", ""), item.get("action", "") or "—"
+            )
+            title = item.get("title") or item.get("task_id") or "(sem título)"
+            rows.append(
+                "<tr>"
+                f"<td class=\"small\">{html.escape(core.human_time(item.get('at', '')))}</td>"
+                f"<td>{html.escape(action)}</td>"
+                f"<td>{html.escape(title)}</td>"
+                "</tr>"
+            )
+        table = (
+            "<table><thead><tr><th>Quando</th><th>Ação</th><th>Tarefa</th>"
+            "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+        )
+    return f"""
+<div class="card" id="ultimas-alteracoes">
+  <h2>Últimas alterações</h2>
+  <p class="small muted">Registro local (até {limit} linhas de
+     <code>audit.jsonl</code>). Só hora, ação e título — nunca token ou conteúdo
+     completo da tarefa.</p>
+  {table}
+</div>
+"""
+
+
 def setup_page(port: int, error: str = "", value: str = "") -> Response:
     redirect_uri = f"http://localhost:{port}/callback"
     notice = ""
@@ -195,6 +280,7 @@ def setup_page(port: int, error: str = "", value: str = "") -> Response:
      <code>config.json</code>. A redirect URI esperada é
      <code>{html.escape(redirect_uri)}</code> — detalhes no tutorial abaixo.</p>
 </div>
+{ai_access_card(core.load_settings())}
 {tutorial_block()}
 """
     return render("Configuração", body)
@@ -212,8 +298,8 @@ def login_page(port: int, error: str = "", detail: str = "") -> Response:
   <h2>Entrar com a conta Microsoft</h2>
   <p>O login abre no seu navegador e volta para
      <code>http://localhost:{port}/callback</code>. O escopo pedido é
-     <strong>leitura e escrita</strong> de tarefas (<code>Tasks.ReadWrite</code>) —
-     nesta fase o app só lê; criar/editar virá depois.</p>
+     <strong>leitura e escrita</strong> de tarefas (<code>Tasks.ReadWrite</code>).
+     Quem pode escrever é controlado pelas opções de acesso da IA abaixo.</p>
   {notice}{details}
   <div class="actions">
     <a class="btn" href="/login">Entrar com Microsoft</a>
@@ -224,6 +310,7 @@ def login_page(port: int, error: str = "", detail: str = "") -> Response:
      novamente. O consentimento pede “Ler e gravar suas tarefas e listas de tarefas”.</p>
 </div>
 
+{ai_access_card(core.load_settings())}
 {tutorial_block()}
 """
     return render("Entrar", body)
@@ -237,6 +324,7 @@ def dashboard_page(
     renewed: bool = False,
 ) -> Response:
     account = status.get("account") or "(conta não identificada)"
+    settings = core.load_settings()
     auto = status.get("auto_renew")
     badge = (
         '<span class="badge ok">ativa</span>'
@@ -303,13 +391,16 @@ def dashboard_page(
   </div>
 </div>
 
+{ai_access_card(settings)}
+
 <div class="card">
   <h2>Listas do Microsoft To Do</h2>
-  <p class="small muted">Contagem via Graph, somente leitura
-     (<code>Tasks.ReadWrite</code>). “Abertas” = tarefas com status diferente de
-     <code>completed</code>.</p>
+  <p class="small muted">Contagem via Graph (<code>Tasks.ReadWrite</code>).
+     “Abertas” = tarefas com status diferente de <code>completed</code>.</p>
   {table}
 </div>
+
+{audit_card()}
 """
     return render("Painel", body, logged_in=True)
 
@@ -430,6 +521,20 @@ def create_app() -> Flask:
     @app.get("/como-conectar")
     def como_conectar() -> Response:
         return tutorial_page()
+
+    @app.post("/config/ai-access")
+    def ai_access() -> Response:
+        try:
+            core.save_settings(
+                allow_write=request.form.get("allow_write") == "on",
+                allow_delete=request.form.get("allow_delete") == "on",
+            )
+        except OSError as exc:
+            return error_page(
+                "Falha ao salvar",
+                f"Não consegui escrever settings.json: {exc}",
+            )
+        return redirect("/")
 
     @app.post("/setup")
     def setup_post() -> Response:

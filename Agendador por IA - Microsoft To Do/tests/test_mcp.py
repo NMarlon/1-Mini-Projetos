@@ -1,12 +1,14 @@
-"""Testes F4 (P-08 / T-P08-003) — servidor MCP + wiring, sem conta real, sem Graph.
+"""Testes F4 (P-08 / T-P08-004) — MCP leitura + escrita, sem conta/Graph reais.
 
-Graph fake local; `core.GRAPH_BASE` aponta para ele; `TokenRecord` de teste via
-`core.save_token`; `core.LOGIN_BASE` aponta para um fake de token local.
+Graph fake local (GET/POST/PATCH/DELETE; 401 e 429 uma vez); `core.GRAPH_BASE`
+aponta para ele; `TokenRecord` de teste via `core.save_token`; `core.LOGIN_BASE`
+aponta para um fake de token local. settings.json e audit.jsonl ficam em TODO_HOME.
 
 Rodar:
     .venv/Scripts/python.exe -m unittest discover -s tests -v
 
-Prova que só há chamadas GET no Graph (nenhuma escrita no To Do).
+Prova que: leitura bloqueia escrita; delete exige allow_delete; escrita gera
+auditoria sem token; as 3 tools de leitura continuam funcionando.
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ FAKE_GUID = "11111111-2222-3333-4444-555555555555"
         {
             "client_id": FAKE_GUID,
             "port": 8791,
-            "scopes": "Tasks.Read offline_access openid profile",
+            "scopes": "Tasks.ReadWrite offline_access openid profile",
             "authority": "consumers",
         }
     ),
@@ -48,6 +50,14 @@ FAKE_GUID = "11111111-2222-3333-4444-555555555555"
 
 import todo_core as core  # noqa: E402
 import mcp_server  # noqa: E402
+
+READ_TOOLS = {"todo_list_lists", "todo_list_tasks", "todo_get_task"}
+WRITE_TOOLS = {
+    "todo_create_task",
+    "todo_update_task",
+    "todo_complete_task",
+    "todo_delete_task",
+}
 
 LISTS = [
     {
@@ -151,7 +161,10 @@ def _tasks_for(list_id: str) -> list[dict]:
 
 
 class FakeGraph(BaseHTTPRequestHandler):
-    """Graph fake: só leitura. Registra método+path. 429/401 uma vez opcionais."""
+    """Graph fake: GET/POST/PATCH/DELETE. Registra método/path/corpo.
+
+    401 e 429 disparam uma vez por flag (leitura e escrita separadas).
+    """
 
     def _record(self, method: str) -> None:
         self.server.requests.append((method, self.path))  # type: ignore[attr-defined]
@@ -166,6 +179,11 @@ class FakeGraph(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _empty(self, status: int = 204) -> None:
+        self.send_response(status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _once_flag(self, name: str) -> bool:
         """Devolve True (e consome) se `name` ainda não disparou."""
         flag = self.server.once  # type: ignore[attr-defined]
@@ -173,6 +191,23 @@ class FakeGraph(BaseHTTPRequestHandler):
             return False
         flag.add(name)
         return True
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b""
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _store(self, list_id: str) -> dict[str, dict]:
+        store = self.server.tasks  # type: ignore[attr-defined]
+        if list_id not in store:
+            store[list_id] = {task["id"]: dict(task) for task in _tasks_for(list_id)}
+        return store[list_id]
 
     def do_GET(self) -> None:  # noqa: N802
         self._record("GET")
@@ -228,11 +263,15 @@ class FakeGraph(BaseHTTPRequestHandler):
             self._json(200, {"value": _tasks_for(list_id)})
             return
 
-        # detalhe de uma tarefa
+        # detalhe de uma tarefa (store primeiro, para refletir PATCH)
         if "/tasks/" in path:
             parts = path.strip("/").split("/")
             task_id = parts[-1]
             list_id = parts[-3]
+            stored = (self.server.tasks.get(list_id) or {}).get(task_id)  # type: ignore[attr-defined]
+            if stored is not None:
+                self._json(200, stored)
+                return
             for task in _tasks_for(list_id):
                 if task["id"] == task_id:
                     self._json(200, task)
@@ -242,15 +281,80 @@ class FakeGraph(BaseHTTPRequestHandler):
 
         self._json(404, {"error": {"code": "notFound", "message": path}})
 
-    # Qualquer método de escrita é registrado e rejeitado.
-    def _write_blocked(self) -> None:
-        self._record(self.command)
-        self._json(405, {"error": {"code": "methodNotAllowed", "message": "read-only"}})
+    def _write(self) -> None:
+        method = self.command
+        self._record(method)
+        path = urlparse(self.path).path
+        body = self._read_json()
+        self.server.writes.append((method, path, body))  # type: ignore[attr-defined]
 
-    do_POST = _write_blocked  # noqa: N815
-    do_PUT = _write_blocked  # noqa: N815
-    do_PATCH = _write_blocked  # noqa: N815
-    do_DELETE = _write_blocked  # noqa: N815
+        # 401/429 uma vez por método de escrita.
+        if "list-401" in path and self._once_flag("write-401"):
+            self._json(401, {"error": {"code": "InvalidAuthenticationToken", "message": "expired"}})
+            return
+        if "list-429" in path and self._once_flag("write-429"):
+            self._json(429, {"error": {"code": "TooManyRequests", "message": "slow"}},
+                       headers={"Retry-After": "1"})
+            return
+
+        parts = path.strip("/").split("/")
+        if len(parts) < 5 or parts[:3] != ["me", "todo", "lists"]:
+            self._json(404, {"error": {"code": "notFound", "message": path}})
+            return
+        list_id = parts[3]
+
+        # POST /me/todo/lists/{id}/tasks
+        if method == "POST" and len(parts) == 5:
+            title = str(body.get("title") or "").strip()
+            if not title:
+                self._json(400, {"error": {"code": "invalidRequest", "message": "title is required"}})
+                return
+            counter = int(self.server.created_count) + 1  # type: ignore[attr-defined]
+            self.server.created_count = counter  # type: ignore[attr-defined]
+            task = {
+                "id": f"task-new-{counter}",
+                "title": title,
+                "status": "notStarted",
+                "importance": str(body.get("importance") or "normal"),
+                "dueDateTime": body.get("dueDateTime"),
+                "completedDateTime": None,
+                "createdDateTime": core.iso_now(),
+                "lastModifiedDateTime": core.iso_now(),
+            }
+            if isinstance(body.get("body"), dict):
+                task["body"] = body["body"]
+            self._store(list_id)[task["id"]] = task
+            self._json(201, task)
+            return
+
+        # PATCH/DELETE /me/todo/lists/{id}/tasks/{taskId}
+        if method in {"PATCH", "DELETE"} and len(parts) == 6:
+            task_id = parts[5]
+            store = self._store(list_id)
+            task = store.get(task_id)
+            if task is None:
+                self._json(404, {"error": {"code": "itemNotFound", "message": "não achei"}})
+                return
+            if method == "DELETE":
+                store.pop(task_id, None)
+                self._empty(204)
+                return
+            task.update(body)
+            if body.get("status") == "completed":
+                task["completedDateTime"] = {
+                    "dateTime": core.iso_now(),
+                    "timeZone": "UTC",
+                }
+            task["lastModifiedDateTime"] = core.iso_now()
+            self._json(200, task)
+            return
+
+        self._json(404, {"error": {"code": "notFound", "message": path}})
+
+    do_POST = _write  # noqa: N815
+    do_PUT = _write  # noqa: N815
+    do_PATCH = _write  # noqa: N815
+    do_DELETE = _write  # noqa: N815
 
     def log_message(self, *_args) -> None:
         return
@@ -298,7 +402,7 @@ def _save_test_token() -> None:
             account="marlon@example.com",
             last_refresh=core.iso_now(),
             refresh_expires_at=core.iso_now(),
-            scopes="Tasks.Read offline_access openid profile",
+            scopes="Tasks.ReadWrite offline_access openid profile",
             client_id=FAKE_GUID,
         )
     )
@@ -309,7 +413,10 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
     def setUpClass(cls) -> None:
         cls.graph = ThreadingHTTPServer(("127.0.0.1", 0), FakeGraph)
         cls.graph.requests = []  # type: ignore[attr-defined]
+        cls.graph.writes = []  # type: ignore[attr-defined]
         cls.graph.once = set()  # type: ignore[attr-defined]
+        cls.graph.tasks = {}  # type: ignore[attr-defined]
+        cls.graph.created_count = 0  # type: ignore[attr-defined]
         cls.graph_base = f"http://127.0.0.1:{cls.graph.server_port}"
         cls.graph.base = cls.graph_base  # type: ignore[attr-defined]
         cls.graph_thread = threading.Thread(target=cls.graph.serve_forever, daemon=True)
@@ -339,8 +446,13 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         core.delete_token()
         self.graph.requests.clear()  # type: ignore[attr-defined]
+        self.graph.writes.clear()  # type: ignore[attr-defined]
         self.graph.once.clear()  # type: ignore[attr-defined]
+        self.graph.tasks.clear()  # type: ignore[attr-defined]
+        self.graph.created_count = 0  # type: ignore[attr-defined]
         self.token.token_posts.clear()  # type: ignore[attr-defined]
+        core.save_settings(allow_write=True, allow_delete=True)
+        core.audit_path().unlink(missing_ok=True)
 
     async def _call(self, name: str, args: dict | None = None):
         return await mcp_server.server.call_tool(name, args or {})
@@ -350,16 +462,29 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
         text = _text(result)
         return json.loads(text)
 
-    # --- 3 tools registradas, readOnlyHint ---------------------------------
-    async def test_three_readonly_tools_registered(self) -> None:
+    def _actions(self) -> list[str]:
+        return [entry["action"] for entry in core.read_audit(50)]
+
+    # --- tools registradas + annotations -----------------------------------
+    async def test_readonly_tools_registered(self) -> None:
         tools = await mcp_server.server.list_tools()
         names = {t.name for t in tools}
-        self.assertEqual(
-            names, {"todo_list_lists", "todo_list_tasks", "todo_get_task"}
-        )
+        self.assertEqual(names, READ_TOOLS | WRITE_TOOLS)
         for tool in tools:
-            self.assertTrue(tool.annotations.read_only_hint, msg=tool.name)
             self.assertTrue(tool.description, msg=tool.name)
+            if tool.name in READ_TOOLS:
+                self.assertTrue(tool.annotations.read_only_hint, msg=tool.name)
+            else:
+                self.assertFalse(tool.annotations.read_only_hint, msg=tool.name)
+
+    async def test_write_tool_annotations(self) -> None:
+        tools = {t.name: t for t in await mcp_server.server.list_tools()}
+        delete = tools["todo_delete_task"]
+        self.assertFalse(delete.annotations.read_only_hint)
+        self.assertTrue(delete.annotations.destructive_hint)
+        for name in ("todo_create_task", "todo_update_task", "todo_complete_task"):
+            self.assertFalse(tools[name].annotations.read_only_hint, msg=name)
+            self.assertFalse(tools[name].annotations.destructive_hint, msg=name)
 
     # --- todo_list_lists ----------------------------------------------------
     async def test_todo_list_lists_fields(self) -> None:
@@ -562,7 +687,7 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(slept, "deveria esperar antes de repetir")  # espera
         self.assertGreaterEqual(slept[0], 1.0)
 
-    # --- nenhuma chamada de escrita ----------------------------------------
+    # --- nenhuma chamada de escrita nas tools de leitura -------------------
     async def test_only_get_no_writes(self) -> None:
         _save_test_token()
         await self._call("todo_list_lists")
@@ -574,6 +699,239 @@ class F4McpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(methods, {"GET"}, msg=str(self.graph.requests))
         for method, _path in self.graph.requests:
             self.assertNotIn(method, WRITE_METHODS)
+        self.assertEqual(self.graph.writes, [])
+
+    # --- settings.json ------------------------------------------------------
+    async def test_settings_defaults_created_when_missing(self) -> None:
+        core.settings_path().unlink(missing_ok=True)
+        settings = core.load_settings()
+        self.assertEqual(settings, {"allow_write": True, "allow_delete": True})
+        self.assertTrue(core.settings_path().exists())
+        raw = json.loads(core.settings_path().read_text(encoding="utf-8"))
+        self.assertEqual(raw, {"allow_write": True, "allow_delete": True})
+
+    async def test_settings_roundtrip(self) -> None:
+        core.save_settings(allow_write=False, allow_delete=True)
+        self.assertEqual(
+            core.load_settings(), {"allow_write": False, "allow_delete": True}
+        )
+        core.save_settings(allow_write=True, allow_delete=False)
+        self.assertEqual(
+            core.load_settings(), {"allow_write": True, "allow_delete": False}
+        )
+
+    async def test_settings_are_read_every_call(self) -> None:
+        """Sem cache: salvar settings vale já na chamada seguinte."""
+        _save_test_token()
+        payload = self._payload(
+            await self._call("todo_create_task", {"list_id": "list-1", "title": "Primeira"})
+        )
+        self.assertEqual(payload["title"], "Primeira")
+        core.save_settings(allow_write=False, allow_delete=False)
+        blocked = await self._call(
+            "todo_create_task", {"list_id": "list-1", "title": "Segunda"}
+        )
+        self.assertTrue(blocked.is_error)
+        self.assertIn("Escrita desativada no app", _text(blocked))
+        self.assertEqual(len(self.graph.writes), 1)
+
+    # --- escrita bloqueada por allow_write=false ---------------------------
+    async def test_write_blocked_when_allow_write_false(self) -> None:
+        _save_test_token()
+        core.save_settings(allow_write=False, allow_delete=False)
+        calls = [
+            ("todo_create_task", {"list_id": "list-1", "title": "Nova"}),
+            ("todo_update_task", {"list_id": "list-1", "task_id": "task-1", "title": "Editada"}),
+            ("todo_complete_task", {"list_id": "list-1", "task_id": "task-1"}),
+            ("todo_delete_task", {"list_id": "list-1", "task_id": "task-1"}),
+        ]
+        for name, args in calls:
+            result = await self._call(name, args)
+            self.assertTrue(result.is_error, msg=name)
+            self.assertIn("Escrita desativada no app", _text(result), msg=name)
+        methods = {m for m, _ in self.graph.requests}
+        self.assertFalse(methods & WRITE_METHODS, msg=str(self.graph.requests))
+        self.assertEqual(self.graph.writes, [])
+
+    # --- create/update/complete OK, delete bloqueado -----------------------
+    async def test_write_without_delete_permission(self) -> None:
+        _save_test_token()
+        core.save_settings(allow_write=True, allow_delete=False)
+
+        created = self._payload(
+            await self._call(
+                "todo_create_task",
+                {
+                    "list_id": "list-1",
+                    "title": "Nova tarefa",
+                    "body": "detalhe",
+                    "due_date": "2026-12-05",
+                    "importance": "high",
+                },
+            )
+        )
+        self.assertEqual(created["title"], "Nova tarefa")
+        self.assertEqual(created["importance"], "high")
+        post = self.graph.writes[0]
+        self.assertEqual(post[0], "POST")
+        self.assertEqual(post[2]["title"], "Nova tarefa")
+        self.assertEqual(post[2]["dueDateTime"]["dateTime"], "2026-12-05T00:00:00")
+        self.assertEqual(post[2]["body"]["content"], "detalhe")
+
+        updated = self._payload(
+            await self._call(
+                "todo_update_task",
+                {"list_id": "list-1", "task_id": "task-1", "title": "Relatório v2"},
+            )
+        )
+        self.assertEqual(updated["title"], "Relatório v2")
+
+        completed = self._payload(
+            await self._call(
+                "todo_complete_task", {"list_id": "list-1", "task_id": "task-2"}
+            )
+        )
+        self.assertEqual(completed["status"], "completed")
+        self.assertIsNotNone(completed["completedDateTime"])
+
+        blocked = await self._call(
+            "todo_delete_task", {"list_id": "list-1", "task_id": "task-1"}
+        )
+        self.assertTrue(blocked.is_error)
+        text = _text(blocked)
+        self.assertIn("Exclusão desativada no app", text)
+        self.assertIn("IA pode apagar", text)
+        self.assertNotIn("DELETE", {m for m, _ in self.graph.requests})
+        self.assertEqual(self._actions(), ["create", "update", "complete"])
+
+    # --- fluxo completo + auditoria na ordem -------------------------------
+    async def test_full_write_flow_and_audit_order(self) -> None:
+        _save_test_token()
+        created = self._payload(
+            await self._call(
+                "todo_create_task", {"list_id": "list-1", "title": "Comprar leite"}
+            )
+        )
+        task_id = created["id"]
+        self._payload(
+            await self._call(
+                "todo_update_task",
+                {
+                    "list_id": "list-1",
+                    "task_id": task_id,
+                    "title": "Comprar leite desnatado",
+                },
+            )
+        )
+        completed = self._payload(
+            await self._call(
+                "todo_complete_task", {"list_id": "list-1", "task_id": task_id}
+            )
+        )
+        self.assertEqual(completed["status"], "completed")
+        deleted = self._payload(
+            await self._call(
+                "todo_delete_task",
+                {
+                    "list_id": "list-1",
+                    "task_id": task_id,
+                    "title": "Comprar leite desnatado",
+                },
+            )
+        )
+        self.assertEqual(deleted, {"deleted": True})
+
+        self.assertEqual(
+            self._actions(), ["create", "update", "complete", "delete"]
+        )
+        titles = [entry["title"] for entry in core.read_audit(50)]
+        self.assertEqual(
+            titles,
+            [
+                "Comprar leite",
+                "Comprar leite desnatado",
+                "Comprar leite desnatado",
+                "Comprar leite desnatado",
+            ],
+        )
+        self.assertEqual({e["list_id"] for e in core.read_audit(50)}, {"list-1"})
+
+        raw = core.audit_path().read_text(encoding="utf-8")
+        self.assertNotIn("access-old", raw)
+        self.assertNotIn("access-refreshed", raw)
+        self.assertNotIn("Bearer", raw)
+        self.assertNotIn("Authorization", raw)
+
+    # --- título vazio -------------------------------------------------------
+    async def test_create_empty_title_errors_without_request(self) -> None:
+        _save_test_token()
+        result = await self._call(
+            "todo_create_task", {"list_id": "list-1", "title": "   "}
+        )
+        self.assertTrue(result.is_error)
+        self.assertIn("título", _text(result))
+        self.assertNotIn("Traceback", _text(result))
+        self.assertEqual(self.graph.writes, [])
+
+    async def test_update_without_fields_errors(self) -> None:
+        _save_test_token()
+        result = await self._call(
+            "todo_update_task", {"list_id": "list-1", "task_id": "task-1"}
+        )
+        self.assertTrue(result.is_error)
+        self.assertIn("Nenhum campo", _text(result))
+        self.assertEqual(self.graph.writes, [])
+
+    # --- 401/429 em escrita -------------------------------------------------
+    async def test_write_401_forces_single_refresh(self) -> None:
+        _save_test_token()
+        payload = self._payload(
+            await self._call(
+                "todo_create_task", {"list_id": "list-401", "title": "Depois do 401"}
+            )
+        )
+        self.assertEqual(payload["title"], "Depois do 401")
+        refresh_posts = [
+            b for b in self.token.token_posts
+            if b.get("grant_type", [""])[0] == "refresh_token"
+        ]
+        self.assertEqual(len(refresh_posts), 1)
+        posts = [w for w in self.graph.writes if w[0] == "POST"]
+        self.assertEqual(len(posts), 2)  # 401 + repetição
+        self.assertEqual(core.load_token().access_token, "access-refreshed")
+
+    async def test_write_429_waits_and_retries(self) -> None:
+        _save_test_token()
+        slept = []
+        original_sleep = core.time.sleep
+        core.time.sleep = lambda s: slept.append(s)  # type: ignore[assignment]
+        try:
+            payload = self._payload(
+                await self._call(
+                    "todo_create_task",
+                    {"list_id": "list-429", "title": "Depois do 429"},
+                )
+            )
+        finally:
+            core.time.sleep = original_sleep  # type: ignore[assignment]
+        self.assertEqual(payload["title"], "Depois do 429")
+        posts = [w for w in self.graph.writes if w[0] == "POST"]
+        self.assertEqual(len(posts), 2)
+        self.assertTrue(slept)
+        self.assertGreaterEqual(slept[0], 1.0)
+
+    # --- leitura continua funcionando no modo full -------------------------
+    async def test_reads_still_work_with_write_enabled(self) -> None:
+        _save_test_token()
+        core.save_settings(allow_write=True, allow_delete=True)
+        listed = self._payload(await self._call("todo_list_tasks", {"list_id": "list-1"}))
+        self.assertEqual([t["id"] for t in listed["tasks"]], ["task-1", "task-2"])
+        detail = self._payload(
+            await self._call("todo_get_task", {"list_id": "list-1", "task_id": "task-1"})
+        )
+        self.assertEqual(detail["title"], "Escrever relatório")
+        self.assertFalse(any(m in WRITE_METHODS for m, _ in self.graph.requests))
+
 
 def _text(result) -> str:
     parts = []
@@ -583,7 +941,7 @@ def _text(result) -> str:
 
 
 class StdioProbeTests(unittest.TestCase):
-    """Probe real por stdio: 3 tools, uma linha JSON por resposta, nada no stdout."""
+    """Probe real por stdio: 7 tools, uma linha JSON por resposta, nada no stdout."""
 
     def _python(self) -> str:
         return str(ROOT / ".venv" / "Scripts" / "python.exe")
@@ -613,16 +971,19 @@ class StdioProbeTests(unittest.TestCase):
                 call = await session.call_tool("todo_list_lists", {})
                 return tools, call
 
-    def test_sdk_stdio_three_tools_and_no_token(self) -> None:
+    def test_sdk_stdio_and_no_token(self) -> None:
         home = tempfile.mkdtemp(prefix="todof4-stdio-")
         try:
             tools, call = asyncio.run(self._sdk_probe(home))
         finally:
             shutil.rmtree(home, ignore_errors=True)
         names = sorted(t.name for t in tools.tools)
-        self.assertEqual(names, ["todo_get_task", "todo_list_lists", "todo_list_tasks"])
+        self.assertEqual(names, sorted(READ_TOOLS | WRITE_TOOLS))
         for tool in tools.tools:
-            self.assertTrue(tool.annotations.read_only_hint, msg=tool.name)
+            if tool.name in READ_TOOLS:
+                self.assertTrue(tool.annotations.read_only_hint, msg=tool.name)
+            else:
+                self.assertFalse(tool.annotations.read_only_hint, msg=tool.name)
         # sem token -> erro acionável, sem traceback
         self.assertTrue(call.is_error)
         text = call.content[0].text
@@ -662,10 +1023,16 @@ class StdioProbeTests(unittest.TestCase):
         tools = tool_resp["result"]["tools"]
         self.assertEqual(
             sorted(t["name"] for t in tools),
-            ["todo_get_task", "todo_list_lists", "todo_list_tasks"],
+            sorted(READ_TOOLS | WRITE_TOOLS),
         )
-        for t in tools:
-            self.assertTrue(t["annotations"]["readOnlyHint"], msg=t["name"])
+        by_name = {t["name"]: t for t in tools}
+        for name in READ_TOOLS:
+            self.assertTrue(by_name[name]["annotations"]["readOnlyHint"], msg=name)
+        for name in WRITE_TOOLS:
+            self.assertFalse(by_name[name]["annotations"]["readOnlyHint"], msg=name)
+        self.assertTrue(
+            by_name["todo_delete_task"]["annotations"]["destructiveHint"]
+        )
 
 
 if __name__ == "__main__":

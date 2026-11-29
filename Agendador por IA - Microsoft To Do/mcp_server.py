@@ -1,8 +1,12 @@
-"""Servidor MCP stdio do Agendador To Do (P-08 / F4) — somente leitura.
+"""Servidor MCP stdio do Agendador To Do (P-08 / T-P08-004).
 
 - Transporte stdio; sem porta. stdout é só protocolo JSON-RPC; logs em stderr.
 - Reusa todo_core: token DPAPI + renovação em get_access_token; NÃO cria outro store.
-- 3 tools read-only: todo_list_lists, todo_list_tasks, todo_get_task.
+- 3 tools de leitura: todo_list_lists, todo_list_tasks, todo_get_task.
+- 4 tools de escrita: todo_create_task, todo_update_task, todo_complete_task,
+  todo_delete_task (delete é destrutivo e só roda com allow_delete=true).
+- settings.json (%LOCALAPPDATA%\\AgendadorToDo) é lido a cada chamada, sem cache:
+  allow_write=false bloqueia as 4; allow_delete=false bloqueia só o delete.
 - Sem token / ReauthRequired → erro acionável LOGIN_MESSAGE, sem traceback.
 - GraphError → mensagem curta. Nada de print() fora do protocolo.
 
@@ -27,11 +31,24 @@ from mcp.server import MCPServer  # noqa: E402
 from mcp_types import CallToolResult, TextContent, ToolAnnotations  # noqa: E402
 
 SERVER_NAME = "agendador-todo"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 LOGIN_MESSAGE = core.LOGIN_MESSAGE
 
-# readOnlyHint: true em todas as tools (somente leitura no Graph).
+# readOnlyHint: true nas 3 tools de leitura.
 READ_ONLY = ToolAnnotations(readOnlyHint=True)
+# Escrita aditiva (criar/editar/concluir): readOnlyHint=false, destructiveHint=false.
+WRITE_ADDITIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+# Delete: destrutivo de verdade.
+WRITE_DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True)
+
+ESCRITA_BLOQUEADA = (
+    "Escrita desativada no app. Abra o Agendador To Do e marque "
+    "'IA pode criar/editar/concluir' para liberar."
+)
+DELETE_BLOQUEADO = (
+    "Exclusão desativada no app. Ligue 'IA pode apagar' se quiser que a IA "
+    "exclua tarefas."
+)
 
 # Logs em stderr; nunca stdout.
 logging.basicConfig(
@@ -98,13 +115,32 @@ def _short(exc: Exception, limit: int = 300) -> str:
     return message
 
 
+def _access_blocked(need_delete: bool = False) -> str:
+    """Lê settings.json agora. Devolve a mensagem de bloqueio ou "" se liberado."""
+    try:
+        settings = core.load_settings()
+    except (core.TodoError, OSError) as exc:
+        return (
+            "Não consegui ler as configurações locais "
+            f"({_short(exc)}). Abra o Agendador To Do e salve as opções de novo."
+        )
+    if not settings.get("allow_write", True):
+        return ESCRITA_BLOQUEADA
+    if need_delete and not settings.get("allow_delete", True):
+        return DELETE_BLOQUEADO
+    return ""
+
+
 server = MCPServer(
     name=SERVER_NAME,
     version=SERVER_VERSION,
     instructions=(
-        "Microsoft To Do somente leitura. Use todo_list_lists para achar a lista, "
-        "todo_list_tasks para listar tarefas, todo_get_task para detalhe+checklist. "
-        "Sem token, peça ao usuário: abra INICIAR.bat e faça login no Agendador To Do."
+        "Microsoft To Do: leitura (todo_list_lists, todo_list_tasks, "
+        "todo_get_task) e escrita (todo_create_task, todo_update_task, "
+        "todo_complete_task, todo_delete_task). As de escrita podem estar "
+        "bloqueadas nas opções do app Agendador To Do. Para apagar, confirme "
+        "com o usuário antes (é irreversível). Sem token, peça ao usuário: abra "
+        "INICIAR.bat e faça login no Agendador To Do."
     ),
 )
 
@@ -182,8 +218,129 @@ def todo_get_task(
     return _run(operation)
 
 
+@server.tool(
+    name="todo_create_task",
+    title="Criar tarefa no Microsoft To Do",
+    description=(
+        "Cria uma tarefa numa lista do Microsoft To Do. title é obrigatório. "
+        "body=texto simples (opcional); due_date=AAAA-MM-DD ou ISO 8601 "
+        "(opcional); importance=low|normal|high (opcional). Devolve a tarefa "
+        "criada. Exige 'IA pode criar/editar/concluir' ligado no app."
+    ),
+    annotations=WRITE_ADDITIVE,
+)
+def todo_create_task(
+    list_id: str,
+    title: str,
+    body: str | None = None,
+    due_date: str | None = None,
+    importance: str | None = None,
+) -> CallToolResult:
+    blocked = _access_blocked()
+    if blocked:
+        return _err(blocked)
+
+    def operation(token: str) -> dict:
+        return core.create_task(
+            token,
+            list_id,
+            title,
+            body=body,
+            due_date=due_date,
+            importance=importance,
+        )
+
+    return _run(operation)
+
+
+@server.tool(
+    name="todo_update_task",
+    title="Editar tarefa no Microsoft To Do",
+    description=(
+        "Edita uma tarefa existente (PATCH) por list_id + task_id. Informe ao "
+        "menos um campo: title, body (texto), due_date (AAAA-MM-DD ou ISO 8601) "
+        "ou importance (low|normal|high). Devolve a tarefa atualizada. Exige "
+        "'IA pode criar/editar/concluir' ligado no app."
+    ),
+    annotations=WRITE_ADDITIVE,
+)
+def todo_update_task(
+    list_id: str,
+    task_id: str,
+    title: str | None = None,
+    body: str | None = None,
+    due_date: str | None = None,
+    importance: str | None = None,
+) -> CallToolResult:
+    blocked = _access_blocked()
+    if blocked:
+        return _err(blocked)
+
+    fields: dict[str, object] = {}
+    if title is not None:
+        fields["title"] = title
+    if body is not None:
+        fields["body"] = body
+    if due_date is not None:
+        fields["dueDateTime"] = due_date
+    if importance is not None:
+        fields["importance"] = importance
+
+    def operation(token: str) -> dict:
+        return core.update_task(token, list_id, task_id, fields)
+
+    return _run(operation)
+
+
+@server.tool(
+    name="todo_complete_task",
+    title="Concluir tarefa no Microsoft To Do",
+    description=(
+        "Marca a tarefa como concluída (status=completed) por list_id + task_id. "
+        "Devolve a tarefa atualizada. Para reabrir, edite no app do To Do. Exige "
+        "'IA pode criar/editar/concluir' ligado no app."
+    ),
+    annotations=WRITE_ADDITIVE,
+)
+def todo_complete_task(list_id: str, task_id: str) -> CallToolResult:
+    blocked = _access_blocked()
+    if blocked:
+        return _err(blocked)
+
+    def operation(token: str) -> dict:
+        return core.complete_task(token, list_id, task_id)
+
+    return _run(operation)
+
+
+@server.tool(
+    name="todo_delete_task",
+    title="Apagar tarefa no Microsoft To Do",
+    description=(
+        "APAGA a tarefa de verdade (DELETE) por list_id + task_id. Irreversível. "
+        "Confirme com o usuário antes de chamar. title é opcional e serve só "
+        "para o registro de auditoria. Só funciona com 'IA pode apagar' ligado "
+        "no app."
+    ),
+    annotations=WRITE_DESTRUCTIVE,
+)
+def todo_delete_task(
+    list_id: str, task_id: str, title: str = ""
+) -> CallToolResult:
+    blocked = _access_blocked(need_delete=True)
+    if blocked:
+        return _err(blocked)
+
+    def operation(token: str) -> dict:
+        return core.delete_task(token, list_id, task_id, title=title)
+
+    return _run(operation)
+
+
 def main() -> None:
-    _stderr(f"{SERVER_NAME} MCP stdio iniciando (somente leitura; stdout=protocolo)")
+    _stderr(
+        f"{SERVER_NAME} MCP stdio iniciando (leitura + escrita; stdout=protocolo)"
+    )
     try:
         server.run(transport="stdio")
     except KeyboardInterrupt:  # pragma: no cover

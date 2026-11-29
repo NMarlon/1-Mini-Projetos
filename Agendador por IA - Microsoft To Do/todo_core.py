@@ -5,7 +5,8 @@ Responsabilidades:
 - authorization code + PKCE, public client, sem client secret;
 - token store DPAPI (escopo do usuário) + ACL + escrita atômica + lock;
 - renovação proativa (5 min antes) com rotação do refresh token;
-- leitura de listas/tarefas do Microsoft Graph (somente leitura).
+- leitura de listas/tarefas do Microsoft Graph;
+- escrita de tarefas (criar/editar/concluir/apagar) com auditoria local.
 
 Nada aqui grava token em texto claro, em variável de ambiente ou em log.
 """
@@ -434,6 +435,111 @@ def delete_token() -> bool:
         return True
     except FileNotFoundError:
         return False
+
+
+# --------------------------------------------------------------------------
+# Configurações locais (settings.json) — lidas a cada chamada, sem cache
+# --------------------------------------------------------------------------
+DEFAULT_SETTINGS: dict[str, bool] = {"allow_write": True, "allow_delete": True}
+
+
+def settings_path() -> Path:
+    return data_dir() / "settings.json"
+
+
+def _coerce_bool(value: Any, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on", "sim"}
+    return default
+
+
+def load_settings() -> dict[str, bool]:
+    """Lê settings.json agora (sem cache). Se faltar, cria com os dois True.
+
+    Arquivo ilegível/corrompido cai nos defaults (o app regrava ao salvar).
+    """
+    path = settings_path()
+    if not path.exists():
+        settings = dict(DEFAULT_SETTINGS)
+        save_settings(**settings)
+        return settings
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return dict(DEFAULT_SETTINGS)
+    if not isinstance(raw, dict):
+        return dict(DEFAULT_SETTINGS)
+    return {
+        "allow_write": _coerce_bool(
+            raw.get("allow_write"), DEFAULT_SETTINGS["allow_write"]
+        ),
+        "allow_delete": _coerce_bool(
+            raw.get("allow_delete"), DEFAULT_SETTINGS["allow_delete"]
+        ),
+    }
+
+
+def save_settings(allow_write: bool = True, allow_delete: bool = True) -> None:
+    ensure_data_dir()
+    payload = {"allow_write": bool(allow_write), "allow_delete": bool(allow_delete)}
+    atomic_write_bytes(
+        settings_path(),
+        (json.dumps(payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
+    )
+
+
+# --------------------------------------------------------------------------
+# Auditoria (audit.jsonl) — só metadados, nunca token/header/corpo
+# --------------------------------------------------------------------------
+AUDIT_MAX_READ = 20
+_AUDIT_FIELDS = ("at", "action", "list_id", "task_id", "title")
+
+
+def audit_path() -> Path:
+    return data_dir() / "audit.jsonl"
+
+
+def audit(action: str, list_id: str, task_id: str, title: str = "") -> None:
+    """Anexa uma linha JSONL. Falha de auditoria não derruba a operação."""
+    entry = {
+        "at": iso_now(),
+        "action": str(action or ""),
+        "list_id": str(list_id or ""),
+        "task_id": str(task_id or ""),
+        "title": str(title or ""),
+    }
+    try:
+        ensure_data_dir()
+        line = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+        with audit_path().open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
+
+
+def read_audit(limit: int = AUDIT_MAX_READ) -> list[dict[str, str]]:
+    """Últimas `limit` linhas do audit.jsonl, em ordem cronológica."""
+    path = audit_path()
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    entries: list[dict[str, str]] = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            entries.append({field: str(data.get(field) or "") for field in _AUDIT_FIELDS})
+    return entries[-_as_int(limit, AUDIT_MAX_READ, 1):]
 
 
 # --------------------------------------------------------------------------
@@ -896,6 +1002,256 @@ def get_task(
         task_id,
         include_checklist=bool(include_checklist),
     )
+
+
+# --------------------------------------------------------------------------
+# Microsoft Graph — escrita de tarefas (F4 / T-P08-004)
+# --------------------------------------------------------------------------
+IMPORTANCE_VALUES = {"low", "normal", "high"}
+UPDATABLE_FIELDS = ("title", "body", "dueDateTime", "importance")
+
+
+def _graph_error_detail(response: requests.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text[:300]
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            parts = (str(error.get("code") or ""), str(error.get("message") or ""))
+            text = " ".join(part for part in parts if part)
+            if text:
+                return text
+        if isinstance(error, str) and error:
+            return error
+    return str(body)[:300]
+
+
+def _graph_request(
+    method: str,
+    url: str,
+    access_token: str,
+    json_body: dict[str, Any] | None = None,
+    attempts: int = 3,
+) -> dict[str, Any]:
+    """Chamada Graph com método arbitrário.
+
+    401 → um `force_refresh` e nova tentativa (uma única vez).
+    429 → espera `Retry-After` e repete até `attempts`.
+    204/sem corpo → `{}`. Erros viram mensagens acionáveis.
+    """
+    if not url.startswith("http"):
+        url = GRAPH_BASE + url
+    method = method.upper()
+    token = access_token
+    refreshed = False
+    attempt = 0
+    while attempt < attempts:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+        }
+        try:
+            response = requests.request(
+                method, url, headers=headers, json=json_body, timeout=30
+            )
+        except requests.RequestException as exc:
+            raise GraphError(f"Falha de rede ao falar com o Graph: {exc}") from exc
+        if response.status_code == 401:
+            if refreshed:
+                raise GraphAuthError(
+                    "O Graph recusou o token (401) mesmo após renovar. Abra "
+                    "INICIAR.bat e clique em 'Entrar com Microsoft' de novo."
+                )
+            refreshed = True
+            token = _force_refresh_access_token()
+            continue
+        if response.status_code == 429:
+            attempt += 1
+            if attempt < attempts:
+                try:
+                    wait = float(response.headers.get("Retry-After", "2"))
+                except ValueError:
+                    wait = 2.0
+                time.sleep(min(max(wait, 1.0), 10.0))
+                continue
+            raise GraphError(
+                "O Graph continuou limitando (429) após as tentativas. "
+                "Tente de novo em instantes."
+            )
+        if response.status_code == 403:
+            raise GraphError(
+                "O Graph recusou por permissão (403). Confira se o app "
+                "registration tem Tasks.ReadWrite (Delegadas) e entre de novo."
+            )
+        if response.status_code == 404:
+            raise GraphError(
+                "Não encontrei a lista ou a tarefa (404). Confira list_id/task_id."
+            )
+        if response.status_code >= 400:
+            raise GraphError(
+                f"Graph HTTP {response.status_code}: {_graph_error_detail(response)}"
+            )
+        if response.status_code == 204 or not response.content:
+            return {}
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise GraphError("O Graph devolveu uma resposta que não é JSON.") from exc
+    raise GraphError("O Graph continuou limitando (429) após as tentativas.")
+
+
+def _task_url(list_id: str, task_id: str | None = None) -> str:
+    base = f"/me/todo/lists/{quote(list_id, safe='')}/tasks"
+    return base if task_id is None else f"{base}/{quote(task_id, safe='')}"
+
+
+def _require_list_id(list_id: str) -> None:
+    if not (list_id or "").strip():
+        raise GraphError("list_id vazio; informe o id da lista.")
+
+
+def _require_task_id(task_id: str) -> None:
+    if not (task_id or "").strip():
+        raise GraphError("task_id vazio; informe o id da tarefa.")
+
+
+def _task_title(value: Any) -> str:
+    title = str(value or "").strip()
+    if not title:
+        raise GraphError("O título da tarefa é obrigatório e não pode ser vazio.")
+    return title
+
+
+def _task_body(value: Any) -> dict[str, str]:
+    if isinstance(value, dict):
+        content = str(value.get("content") or "")
+        content_type = str(value.get("contentType") or "text") or "text"
+    else:
+        content = str(value or "")
+        content_type = "text"
+    if not content.strip():
+        raise GraphError("O corpo da tarefa não pode ser vazio.")
+    return {"content": content, "contentType": content_type}
+
+
+def _task_due(value: Any) -> dict[str, str]:
+    if isinstance(value, dict):
+        date_time = str(value.get("dateTime") or "").strip()
+        time_zone = str(value.get("timeZone") or "UTC").strip() or "UTC"
+    else:
+        date_time = str(value or "").strip()
+        time_zone = "UTC"
+    if not date_time:
+        raise GraphError(
+            "Data vazia; use AAAA-MM-DD ou data/hora ISO 8601 (ex.: 2026-12-01T09:00:00)."
+        )
+    if date_time.endswith("Z"):  # Graph espera hora local + timeZone
+        date_time = date_time[:-1]
+    if len(date_time) == 10:  # AAAA-MM-DD
+        date_time += "T00:00:00"
+    return {"dateTime": date_time, "timeZone": time_zone}
+
+
+def _task_importance(value: Any) -> str:
+    importance = str(value or "").strip().lower()
+    if importance not in IMPORTANCE_VALUES:
+        raise GraphError("importance inválida; use low, normal ou high.")
+    return importance
+
+
+def create_task(
+    access_token: str,
+    list_id: str,
+    title: str,
+    body: str | dict[str, Any] | None = None,
+    due_date: Any = None,
+    importance: str | None = None,
+) -> dict[str, Any]:
+    """POST /me/todo/lists/{listId}/tasks. Título é obrigatório."""
+    _require_list_id(list_id)
+    payload: dict[str, Any] = {"title": _task_title(title)}
+    if body is not None:
+        payload["body"] = _task_body(body)
+    if due_date is not None:
+        payload["dueDateTime"] = _task_due(due_date)
+    if importance is not None:
+        payload["importance"] = _task_importance(importance)
+    task = _graph_request(
+        "POST", _task_url(list_id), access_token, json_body=payload
+    )
+    audit("create", list_id, str(task.get("id") or ""), payload["title"])
+    return task
+
+
+def update_task(
+    access_token: str,
+    list_id: str,
+    task_id: str,
+    fields: dict[str, Any],
+) -> dict[str, Any]:
+    """PATCH da tarefa; aceita title, body, dueDateTime e importance."""
+    _require_list_id(list_id)
+    _require_task_id(task_id)
+    if not isinstance(fields, dict) or not fields:
+        raise GraphError(
+            "Nenhum campo para atualizar. Use title, body, dueDateTime ou importance."
+        )
+    unknown = sorted(set(fields) - set(UPDATABLE_FIELDS))
+    if unknown:
+        raise GraphError(
+            "Campo não aceito: "
+            + ", ".join(unknown)
+            + ". Use title, body, dueDateTime ou importance."
+        )
+    payload: dict[str, Any] = {}
+    if "title" in fields:
+        payload["title"] = _task_title(fields["title"])
+    if "body" in fields:
+        payload["body"] = _task_body(fields["body"])
+    if "dueDateTime" in fields:
+        payload["dueDateTime"] = _task_due(fields["dueDateTime"])
+    if "importance" in fields:
+        payload["importance"] = _task_importance(fields["importance"])
+    task = _graph_request(
+        "PATCH", _task_url(list_id, task_id), access_token, json_body=payload
+    )
+    audit(
+        "update",
+        list_id,
+        task_id,
+        str(task.get("title") or payload.get("title") or ""),
+    )
+    return task
+
+
+def complete_task(
+    access_token: str, list_id: str, task_id: str
+) -> dict[str, Any]:
+    """PATCH {"status": "completed"} e devolve a tarefa atualizada."""
+    _require_list_id(list_id)
+    _require_task_id(task_id)
+    task = _graph_request(
+        "PATCH", _task_url(list_id, task_id), access_token,
+        json_body={"status": "completed"},
+    )
+    audit("complete", list_id, task_id, str(task.get("title") or ""))
+    return task
+
+
+def delete_task(
+    access_token: str,
+    list_id: str,
+    task_id: str,
+    title: str = "",
+) -> dict[str, bool]:
+    """DELETE da tarefa. `title` serve só para o registro de auditoria."""
+    _require_list_id(list_id)
+    _require_task_id(task_id)
+    _graph_request("DELETE", _task_url(list_id, task_id), access_token)
+    audit("delete", list_id, task_id, title)
+    return {"deleted": True}
 
 
 # --------------------------------------------------------------------------
