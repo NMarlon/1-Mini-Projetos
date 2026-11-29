@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "todo": {
+        "type": "local",
+        "command": [
+          "C:/MarlonScripts/1-Mini-Projetos/Agendador por IA - Microsoft To Do/.venv/Scripts/python.exe",
+          "C:/MarlonScripts/1-Mini-Projetos/Agendador por IA - Microsoft To Do/mcp_server.py"
+        ],
+        "cwd": "C:/MarlonScripts/1-Mini-Projetos/Agendador por IA - Microsoft To Do",
+        "environment": { "PYTHONUTF8": "1" },
+        "disabled": false,
+        "codemode": false,
+        "timeout": { "startup": 20000 }
+      }
+    }
+  }
+}
