@@ -44,8 +44,7 @@ arquivo de dados. Saída: **PNG 2400×1600 + SVG** por mapa, no estilo do gabari
 | Pasta | O que é | Situação |
 |---|---|---|
 | `conjuntos/2026-11-28-filefuse-cores-mitai/` | 5 mapas de três produtos próprios | arquivado — a S03 devolveu: o mapa pedia a marca Tech Finder + 2 concorrentes |
-
-O próximo conjunto (marca **Tech Finder** + concorrentes reais) ainda não tem dados.
+| `conjuntos/2026-11-29-techfinder-claude-repomix/` | 1 mapa: Tech Finder × Claude × Repomix em utilidade gratuita × funções pagas | gerado; falta a parte C da S03 |
 
 ## Reinstalar do zero
 
@@ -59,5 +58,5 @@ Requisito fixado: `matplotlib==3.11.2` (mesma versão ⇒ PNG e SVG idênticos b
 ## Estado (2026-11-29)
 
 T-PTH-001 a T-PTH-006 concluídas e medidas; o conjunto 2026-11-28 foi arquivado em
-`conjuntos/` e a S03 foi devolvida pela instrutora. Aguardando o Marlon definir os
-dois concorrentes reais e as notas para o conjunto da marca Tech Finder.
+`conjuntos/`. T-PTH-008: mapa da S03 gerado com Tech Finder, Claude e Repomix
+(`ae83006`); falta a parte C (3 razões + SWOT) e a reentrega no Canvas.

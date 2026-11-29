@@ -76,7 +76,7 @@ Legenda: 🟢 feito e medido · 🟡 em andamento · 🔴 bloqueado · ⚪ não 
   título e nomes OK. Nits não bloqueantes: halo branco de 2–4 px nos nomes e haste
   de 12–13 px nas setas dos mapas 02/03.
 
-## T-PTH-008 · Revisão da S03 — marca Tech Finder + 2 concorrentes ⚪
+## T-PTH-008 · Revisão da S03 — marca Tech Finder + 2 concorrentes 🟡
 
 > A partir de 29/11, dados e saídas vivem em `conjuntos/<pasta>/`; os caminhos
 > citados nas T-PTH-001..006 são do layout antigo (histórico).
@@ -86,8 +86,16 @@ Legenda: 🟢 feito e medido · 🟡 em andamento · 🔴 bloqueado · ⚪ não 
   produtos (FileFuse, Cores com Dicas, MitAi). Também faltou a parte C: 3 razões
   para o posicionamento + como ele se conecta à SWOT, e a relação mapa × SWOT
   (≥ 100 palavras).
-- **Pendente do Marlon:** definir os dois concorrentes e as notas; o gerador já
-  aceita o novo conjunto.
+- **Dados recebidos (29/11):** Tech Finder (FileFuse.exe) 8,9 · Claude 2,10 ·
+  Repomix 9,9, no par utilidade gratuita × funções pagas.
+- **Mapa gerado:** `conjuntos/2026-11-29-techfinder-claude-repomix/` — 1 PNG
+  2400×1600 + 1 SVG; commit `ae83006`; md5 2/2 igual em duas execuções; posições
+  (8,9), (2,10) e (9,9); contorno branco entre Tech Finder e Repomix.
+- **Ressalva visual:** o rótulo "Tech Finder - FileFuse.exe" é largo (8,5 pt) e a
+  metade direita cruza o contorno branco do Repomix; é legível (12,3 px do nome
+  vizinho), mas o rótulo "Tech Finder" resolveria. É mudança de dado, não de código.
+- **Falta:** a parte C (3 razões + SWOT + relação mapa × SWOT, ≥ 100 palavras) e a
+  reentrega no Canvas.
 
 ## Pendente do conjunto arquivado (histórico)
 
