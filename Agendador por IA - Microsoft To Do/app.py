@@ -392,11 +392,13 @@ def create_app() -> Flask:
     def setup_post() -> Response:
         value = (request.form.get("client_id") or "").strip()
         if not core.valid_client_id(value):
-            return setup_page(
+            response = setup_page(
                 actual_port(),
                 error="Isso não parece um GUID. Cole o Application (client) ID completo.",
                 value=value,
             )
+            response.status_code = 400
+            return response
         config = cfg()
         changed = bool(config.client_id) and config.client_id.lower() != value.lower()
         config.client_id = value

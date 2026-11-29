@@ -2,122 +2,271 @@
 
 Data: 2026-11-29  
 Executor: OpenCode  
-Escopo: F3 (login + UI + token DPAPI + keepalive). **Sem MCP / F4.** Não foi criado `mcp_server.py`; `opencode.json` não foi tocado.
+Identidade de commit: `EXECUTOR-P08 <p08@2gestor.local>`
+Escopo: **F3 fase 1**. **Sem MCP / F4.** Não foi criado `mcp_server.py`; `opencode.json` não foi tocado.
 
-## Estado verificado
+---
 
-A implementação F3 já existia na pasta do projeto e foi inspecionada. Os arquivos presentes são:
+## 1. O que foi feito
 
-- `app.py` — UI Flask em `127.0.0.1`, setup de Client ID, login OAuth, callback `/callback`, painel, Sair, renovação, `/health`, fallback de porta `8791 → 8792`.
-- `todo_core.py` — config não secreta, PKCE S256, `state` aleatório, authorization code flow público sem `client_secret`, DPAPI `CryptProtectData`/`CryptUnprotectData` via `ctypes`, `%LOCALAPPDATA%\AgendadorToDo\token.bin`, ACL `icacls`, escrita atômica, lock `msvcrt.locking`, `get_access_token`, renovação proativa 5 min antes, rotação de refresh token, `invalid_grant` limpa token e pede novo login, `last_refresh`, `refresh_expires_at` +90 dias, leitura read-only do Microsoft Graph.
-- `keepalive.py` — `--check`, `--refresh`, exit `0/1/2`, `status.json` em `%LOCALAPPDATA%\AgendadorToDo`, sem gravar token.
-- `_env.py` — limpa `PYTHONPATH` herdado antes de imports de terceiros.
-- `config.json` — `client_id` vazio, `port=8791`, `scopes="Tasks.Read offline_access openid profile"`, `authority="consumers"`.
-- `requirements.txt` — dependências pinadas para Python 3.11; `.venv` existe em Python 3.11.9 com `Flask`, `requests`, `Werkzeug`, `blinker`, `certifi`, `charset-normalizer`, `idna`, `itsdangerous`, `urllib3`.
-- `INICIAR.bat`, `PARAR.bat`.
-- `instalar-tarefa.ps1`, `remover-tarefa.ps1` — tarefa semanal `AgendadorToDo-KeepAlive`, usuário atual, `LogonType Interactive`, `StartWhenAvailable`, `keepalive.py --refresh`, `-WhatIf`, suporte a `-TaskName`.
-- `.gitignore` — `.venv/`, `data/`, `*.bin`, `token*`, `.env`, `__pycache__/`, `config.local.json`, `status.json`.
-- `tests/test_f3.py` — testes F3 sem conta real, com fake local `/consumers/oauth2/v2.0/token`, rotação, `invalid_grant`, keepalive e ACL.
+### Arquitetura (A) aprovada
 
-Redirect exato para registrar no Entra: `http://localhost:8791/callback`. Sem Client ID válido (GUID), a UI mostra a tela "Primeira configuração — cole o Application (client) ID". Não há client secret. O app usa conta Microsoft pessoal, `authority=consumers`, `Tasks.Read offline_access openid profile`.
+Pacote Python único; `app.py` + `todo_core.py`; UI em `127.0.0.1`; token DPAPI;
+`Tasks.Read`; authority `consumers`; **sem client secret**.
 
-## Persistência e honestidade
+### `todo_core.py`
 
-- Renovação proativa, não apenas em `401`.
-- Access token renovado 5 minutos antes de expirar.
-- Cada refresh grava o novo refresh token imediatamente; o blob antigo é sobrescrito.
-- `invalid_grant` → apaga `token.bin`, erro acionável "entre de novo".
-- Refresh token **nunca** em `.env`, `config.json`, variável de ambiente, log, `status.json`, commit ou relatório.
-- `%LOCALAPPDATA%\AgendadorToDo\token.bin` contém blob DPAPI; o conteúdo `refresh_token` não aparece em texto claro.
-- Tarefa semanal existe para impedir 90 dias sem uso. Sem token, `keepalive.py` sai `2` com mensagem clara; não instalar a tarefa real sem token.
-- **Limite honesto:** mais de 90 dias sem renovação (máquina desligada e tarefa sem rodar) = login de novo. `refresh_expires_at` é informativo (`last_refresh + 90 dias`), não garantia.
-- Login real **não testado — falta Client ID**. Não foi usada conta Microsoft real.
+- **Config não secreta** (`config.json`): `client_id`, `port`, `scopes`,
+  `authority`. `client_id` vazio por default. Validação de GUID para o Client ID.
+- **Authorization code + PKCE**:
+  - `code_verifier` aleatório (43–128), `code_challenge = BASE64URL(SHA256(verifier))`,
+    `code_challenge_method=S256`;
+  - `state` aleatório (`secrets.token_urlsafe(32)`), guardado em memória na app e
+    conferido no `/callback` (com TTL de 10 min);
+  - `authorize` em
+    `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize`;
+  - `token` em `https://login.microsoftonline.com/consumers/oauth2/v2.0/token`,
+    `grant_type=authorization_code`, `code_verifier`, **sem `client_secret`**;
+  - renovação `grant_type=refresh_token`, mesmo `client_id`, sem segredo;
+  - scopes padrão `Tasks.Read offline_access openid profile`; `redirect_uri`
+    `http://localhost:<porta>/callback`.
+- **Token store DPAPI**:
+  - `CryptProtectData` / `CryptUnprotectData` via `ctypes`, **escopo do usuário**
+    (não `CRYPTPROTECT_LOCAL_MACHINE`), `CRYPTPROTECT_UI_FORBIDDEN`, entropia fixa;
+  - arquivo `%LOCALAPPDATA%\AgendadorToDo\token.bin`;
+  - **escrita atômica**: temp no mesmo diretório + `os.fsync` + `os.replace`;
+  - **ACL via `icacls`**: `/inheritance:r`, `/grant:r USUARIO:(OI)(CI)F`;
+  - **lock entre processos**: `msvcrt.locking(fd, LK_LOCK, 1)` / `LK_UNLCK` sobre
+    `token.lock`, com **re-leitura do token dentro do lock**;
+  - `get_access_token()` renova **5 min antes** (`REFRESH_WINDOW_SECONDS=300`),
+    não só em 401; `force_refresh` suportado;
+  - **rotação**: cada refresh grava o novo refresh token imediatamente e sobrescreve
+    o blob; o antigo não sobrevive; resposta sem novo refresh token reusa o atual;
+  - `invalid_grant` (e `interaction_required`/`consent_required`/`login_required`)
+    → **apaga `token.bin`** e levanta `ReauthRequired` acionável ("entre de novo");
+  - erros de rede/5xx **não** apagam o token;
+  - **nunca** grava token em `.env`, `config.json`, variável de ambiente, `status.json`
+    ou log; `token_status()` nunca devolve token.
+- **Status**: `account`, `last_refresh`, `refresh_expires_at` (`last_refresh + 90 dias`,
+  informativo), `access_expires_at`, `auto_renew`, `logged_in`.
+- **Microsoft Graph (somente leitura)**: `GET /me`, `GET /me/todo/lists`,
+  `GET /me/todo/lists/{id}/tasks`, paginação `@odata.nextLink`, `$select`,
+  `Retry-After` em 429, `nextLink` cap; contagem de tarefas total e abertas por lista.
+- `_env.py` limpa `PYTHONPATH` herdado antes de imports de terceiros (o harness
+  exporta um site-packages que contaminaria o `.venv`).
 
-## Bloqueio de execução medido
+### `app.py` (Flask, `127.0.0.1`, sem MCP)
 
-**O shell do harness não funcionou.** Toda tentativa falhou antes de executar o comando, inclusive `echo hi`, `echo test`, `ls`, `dir`, `powershell`, `cmd`, `C:\Windows\System32\cmd.exe`, chamada por subagente e automação shell. Erro:
+- **Sem Client ID válido** → tela de setup **"Cole o Application (client) ID"**
+  com validação de GUID, passo a passo do Entra e a **redirect exata**
+  `http://localhost:8791/callback` (path comparado; porta ignorada no matching
+  de loopback); `POST /setup` rejeita GUID inválido (HTTP 400); trocar Client ID
+  com token existente descarta o token anterior.
+- **Botão "Entrar com Microsoft"** → `GET /login` monta PKCE + `state`, abre o
+  navegador no `authorize` da Microsoft; **`/callback`** valida `state`, troca `code`,
+  grava token (com e-mail da conta), erro claro (`error`, `error_description`, dicas
+  `AADSTS65001` consentimento, `AADSTS50011` redirect, `invalid_client`, estado
+  inválido/expirado, `no_refresh_token`, rede).
+- **Logado**: e-mail da conta, **listas do To Do com contagem de tarefas**
+  (total + abertas), **renovação automática ativa/inativa**, última renovação,
+  estimativa de +90 dias, botão **Renovar token agora** (força refresh com rotação),
+  botão **Sair** (`POST /logout`, apaga `token.bin`); link "Atualizar listas".
+- `GET /health` → **HTTP 200 JSON** (`status`, `port`, `client_id_configured`,
+  `logged_in`, `phase`, `time`).
+- **Porta**: `8791` (não 8765, que é do Terabox); fallback **`8792`** se ocupada;
+  avisa; `runtime.json` (pid/porta) em `%LOCALAPPDATA%\AgendadorToDo`.
+- Sem CSRF token porque app local de usuário único; `state` do OAuth protege o callback.
 
-```text
-Command failed: ... failed to spawn C:\Program Files\WindowsApps\NousResearchInc.HermesAgent_2026.7855.419.0_x64__sznbd6dv1j3v4\app\resources\agent-payload\tools\git-2.56.1+1-win32-x64\usr\bin\bash.exe: Acesso negado. (os error 5)
-```
+### `keepalive.py`
 
-Consequências honestas:
+- `--check`: **não renova**; exit **0** logado, **2** sem token, **1** erro.
+- `--refresh`: força renovação; exit **0/2/1** com motivo; `ReauthRequired` → 2;
+  rede/servidor → 1 preservando token.
+- Grava **`status.json`** em `%LOCALAPPDATA%\AgendadorToDo`:
+  `ok`, `mode`, `account`, `last_refresh`, `refresh_expires_at`, `checked_at`,
+  `message`; **sem token**.
+- Sem token → mensagem clara apontando `INICIAR.bat` / "Entrar com Microsoft".
 
-- Não foi possível executar comandos `powershell`, `icacls`, `Register-ScheduledTask`, `Get-ScheduledTaskInfo`, `Unregister-ScheduledTask`, `Start-ScheduledTask`, `git`, `python` nesta sessão.
-- Não foi possível criar `.venv` agora; `.venv` já existe e tem dependências instaladas, mas **não foi possível rodar `pip`, testes ou app**.
-- `GET /health` não pôde ser verificado com `curl`; tentativa `fetch('http://127.0.0.1:8791/health')` falhou `ECONNREFUSED` porque o app não foi iniciado.
-- **DPAPI round-trip não foi executado nesta sessão.** Há teste automatizado, mas não foi rodado.
-- **Refresh com token expirado simulado não foi executado nesta sessão.** Há teste com fake local, mas não foi rodado.
-- `keepalive.py --check` sem token / com token **não foi executado nesta sessão**.
-- `-WhatIf` e tarefa de teste `AgendadorToDo-KeepAlive-TESTE` **não foram executados**; nenhuma tarefa foi criada nem removida.
-- **Commit não foi feito** porque `git` não pôde ser executado; não houve `push`. Nenhum arquivo de outro projeto foi tocado.
-- `git status` da pasta-mãe não pôde ser verificado nesta sessão.
+### `INICIAR.bat` / `PARAR.bat`
 
-Por isso, pela regra "se algo do brief contradisser a realidade medida, pare e reporte", este relatório **não marca a F3 como concluída/aceita** nesta execução. A evidência estática mostra implementação e testes presentes; a evidência dinâmica ficou pendente por falta de shell funcional.
+- `INICIAR.bat`: `cd /d %~dp0`, limpa `PYTHONPATH`, valida `.venv`, se já estiver no
+  ar abre o navegador, `start` app, **abre `http://127.0.0.1:<porta>`** (app também
+  `webbrowser.open`); verifica `curl /health`.
+- `PARAR.bat`: mata pid de `runtime.json` (só `python*`), fallback listener 8791/8792,
+  remove `runtime.json`.
 
-## Comandos para rodar quando o shell funcionar
+### `instalar-tarefa.ps1` / `remover-tarefa.ps1`
+
+- Tarefa **semanal `AgendadorToDo-KeepAlive`** (`-DayOfWeek Sunday -At 12:00`,
+  ajustável), **usuário atual**, `-LogonType Interactive`, `-RunLevel Limited`,
+  **`-StartWhenAvailable`**, `-AllowStartIfOnBatteries`,
+  `-DontStopIfGoingOnBatteries`, `ExecutionTimeLimit 10 min`, `-Force`,
+  **`-WhatIf`** (`SupportsShouldProcess`), `-TaskName`.
+- Action: `.venv\Scripts\python.exe "keepalive.py" --refresh`, `WorkingDirectory` projeto.
+- **Sem admin.** **Tarefa real `AgendadorToDo-KeepAlive` não foi instalada** (sem token).
+- `remover-tarefa.ps1` remove por `-TaskName`, idempotente, `-WhatIf`.
+
+### `.venv`, `requirements.txt`, `.gitignore`
+
+- `.venv` Python **3.11.9**; `requirements.txt` pinado (`Flask==3.1.3`, `Werkzeug==3.1.9`,
+  `requests==2.34.2`, `blinker==1.9.0`, `itsdangerous==2.2.0`, `Jinja2`/`MarkupSafe`
+  transitivos via Flask, `certifi`, `charset-normalizer`, `idna`, `urllib3`); DPAPI via
+  **`ctypes`, sem `pywin32`**; UI Flask + stdlib.
+- `.gitignore`: `.venv/`, `data/`, `*.bin`, `token*`, `.env`, `__pycache__/`,
+  `config.local.json`, `status.json`, `runtime.json`, `logs/`, `*.log`.
+- `config.json` (não secreto) versionado; **nenhum token** versionado.
+
+### `tests/test_f3.py`
+
+8 testes, **sem conta real e sem Graph**, estado temporário (`TODO_HOME`/`TODO_CONFIG`):
+DPAPI round-trip + anti-texto-claro; PKCE + authorize; **refresh renova e substitui**
+(fake local `POST /consumers/oauth2/v2.0/token`); `force_refresh`; `invalid_grant`
+limpa + erro; access válido não chama rede; `keepalive --check` 2/0 + `status.json`;
+localização + `icacls`. **Sem `print` de segredo.**
+
+---
+
+## 2. Comandos executados (evidência medida nesta sessão)
 
 ```powershell
-cd "C:\MarlonScripts\1-Mini-Projetos\Agendador por IA - Microsoft To Do"
-
-# ambiente (autorizado pelo Marlon)
+# ambiente autorizado
 py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:PYTHONPATH=$null
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install flask requests
+.\.venv\Scripts\python.exe -m pip install --ignore-installed requests==2.34.2
+.\.venv\Scripts\python.exe -m pip freeze
+# Python 3.11.9; .venv Python 3.11.9; PYTHONPATH limpo (harness injetava site-packages)
 
-# testes F3 sem conta real / sem Graph
+# testes
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+# → Ran 8 tests in ~1.2s, OK
+.\.venv\Scripts\python.exe -m py_compile todo_core.py app.py keepalive.py _env.py tests\test_f3.py
 
-# app local
-.\INICIAR.bat
-# outra janela:
-Invoke-WebRequest http://127.0.0.1:8791/health -UseBasicParsing
-.\PARAR.bat
+# app + acceptance 1
+cmd /c INICIAR.bat
+curl.exe -s http://127.0.0.1:8791/health
+# → 200 {"status":"ok","app":"agendador-todo","phase":"F3","port":8791,
+#   "client_id_configured":false,"logged_in":false,...}
+Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8791/
+# → 200; marcadores: "Application (client) ID", "http://localhost:8791/callback",
+#   tela de setup presente; sem "Entrar com Microsoft" sem Client ID
+cmd /c PARAR.bat
+# → processo encerrado; sem listener 8791/8792
 
-# keepalive sem token -> exit 2
+# app isolado + setup (não toca config.json do projeto)
+# TODO_HOME + TODO_CONFIG temp; POST /setup client_id inválido → 400 + mensagem
+# POST /setup GUID válido → redirect; / → "Entrar com Microsoft"
+# GET /login → 302 Location https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?
+#   client_id=...&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A8791%2Fcallback&
+#   response_mode=query&scope=Tasks.Read+offline_access+openid+profile&state=...&
+#   code_challenge=...&code_challenge_method=S256
+
+# acceptance 2 — DPAPI round-trip + anti-texto-claro (TODO_HOME temp)
+# token_file=...\token.bin
+# roundtrip_refresh_match=True  roundtrip_account_match=True
+# blob_len=588  contains_refresh_token_string=False
+# contains_secret_bytes=False  contains_access_bytes=False  contains_plain_json=False
+icacls <tmp-dir>   # DESKTOP-P05PR2E\Marlon:(OI)(CI)(F)   [inheritance removida]
+
+# acceptance 3 — refresh com expirado simulado (fake local; teste unittest)
+# get_access_token → 'access-new'; refresh_token old-rt → refresh-new;
+# blob antigo sobrescrito; 'old-rt' não aparece no arquivo; force_refresh → refresh-newer;
+# invalid_grant → token.bin removido + ReauthRequired "entre de novo"
+
+# acceptance 4 — keepalive sem token / com token
 .\.venv\Scripts\python.exe .\keepalive.py --check
-# keepalive com token -> exit 0
-.\.venv\Scripts\python.exe .\keepalive.py --refresh
+# → exit 2; "Sem token. Abra INICIAR.bat e clique em 'Entrar com Microsoft'."
+#   (estado real sem token em %LOCALAPPDATA%\AgendadorToDo; também exit 2 sem Client ID)
+# TODO_HOME temp + token fake + TODO_CONFIG GUID:
+.\.venv\Scripts\python.exe .\keepalive.py --check
+# → exit 0; "Logado: marlon@example.com ..."
+# status.json gerado em %LOCALAPPDATA%\AgendadorToDo sem token
 
-# WhatIf
+# acceptance 5 — tarefa de teste (sem admin)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-tarefa.ps1 -WhatIf
-powershell -NoProfile -ExecutionPolicy Bypass -File .\remover-tarefa.ps1 -WhatIf
-
-# tarefa de teste sem admin; LastTaskResult 0/2; remover no final
+# → What if ... Register-ScheduledTask ... Sem criar tarefa
+#   (tarefa real não existe depois do -WhatIf)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-tarefa.ps1 -TaskName AgendadorToDo-KeepAlive-TESTE
-Get-ScheduledTask -TaskName AgendadorToDo-KeepAlive-TESTE | Get-ScheduledTaskInfo
+Get-ScheduledTask -TaskName AgendadorToDo-KeepAlive-TESTE
+# → State Ready; Trigger MSFT_TaskWeeklyTrigger; Principal MSFT_TaskPrincipal2
+Get-ScheduledTaskInfo -TaskName AgendadorToDo-KeepAlive-TESTE
+# → LastTaskResult=267011 (SCHED_S_TASK_HAS_NOT_RUN), NumberOfMissedRuns=0, NextRunTime=...
 Start-ScheduledTask -TaskName AgendadorToDo-KeepAlive-TESTE
-Get-ScheduledTask -TaskName AgendadorToDo-KeepAlive-TESTE | Get-ScheduledTaskInfo
+Get-ScheduledTaskInfo -TaskName AgendadorToDo-KeepAlive-TESTE
+# → LastRunTime=agora; LastTaskResult=2 (sem token); State Ready
+#   status.json ok=false "Sem token..."
 powershell -NoProfile -ExecutionPolicy Bypass -File .\remover-tarefa.ps1 -TaskName AgendadorToDo-KeepAlive-TESTE
-
-# NÃO instalar a tarefa real sem token; não fazer push
-# powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-tarefa.ps1
+# → removida; não lista; repetição: "nada a remover"
+Get-ScheduledTask -TaskName AgendadorToDo-KeepAlive*   # → nenhuma tarefa
+# usuário: DESKTOP-P05PR2E\Marlon; LogonType Interactive; StartWhenAvailable
 ```
 
-## Commit pretendido (não executado)
+### `.gitignore` / git
 
 ```powershell
-cd C:\MarlonScripts\1-Mini-Projetos
-git -c user.name=EXECUTOR-P08 -c user.email=p08@2gestor.local add "Agendador por IA - Microsoft To Do"
-git -c user.name=EXECUTOR-P08 -c user.email=p08@2gestor.local commit -m "P-08 F3: login UI token DPAPI keepalive"
-# nunca git add -A; nunca push; só a pasta do projeto
+git check-ignore -v .venv data data/token.bin token.bin __pycache__/x.pyc .env config.local.json status.json runtime.json logs
+# todas ignoradas pelo .gitignore do projeto
+git ls-files | Select-String -Pattern 'token|\.bin|\.env'   # → vazio
+# %LOCALAPPDATA%\AgendadorToDo\token.bin não existe no real; não há token.bin no repo
 ```
 
-## Não testado
+---
 
-- Login real com Microsoft: **não testado — falta Client ID**.
-- Conta Microsoft pessoal real, consentimento Entra, `AADSTS65001`, `AADSTS50011`, `invalid_client`, porta `/callback` real.
-- `icacls` real no `token.bin`, `msvcrt.locking` concorrente, DPAPI real com o usuário Windows.
-- Tarefa agendada real `AgendadorToDo-KeepAlive`; apenas scripts e `-WhatIf` previstos; tarefa de teste não criada.
-- `git status`, `git add`, `git commit`.
-- `INICIAR.bat` real, `PARAR.bat` real, `/health` real, listas reais do Microsoft To Do.
+## 3. Regras de persistência (Marlon)
 
-## Riscos
+- **Renovação proativa**, nunca só no 401: `get_access_token` renova 5 min antes; keepalive semanal.
+- Cada refresh grava o **novo** refresh token **imediatamente**; o antigo é sobrescrito; lock + re-leitura.
+- Tarefa semanal `AgendadorToDo-KeepAlive` impede 90 dias sem uso; **sem token** sai **2** com mensagem clara.
+- **Limite honesto:** >90 dias sem renovação (máquina desligada + tarefa sem rodar) = **login de novo**.
+- **Nunca** guardar token em `.env`, `config.json`, variável de ambiente ou log; `status.json` não tem token.
+- DPAPI protege contra **outro usuário**, disco/backup copiado e sync acidental; **não** contra malware
+  rodando como o próprio Marlon. Token é por usuário + máquina.
 
-- Shell indisponível bloqueia prova dinâmica da aceitação F3.
-- Sem Client ID não há login real; registration no Entra ainda precisa ser criado pelo Marlon.
-- Porta `8791` pode cair para `8792`; a porta é ignorada no matching de loopback, mas login real não foi testado sem Client ID.
-- Token DPAPI é por usuário + máquina Windows; outro usuário/máquina não decifra `token.bin`.
-- >90 dias sem renovação exige novo login; dependência de tarefa semanal + uso.
-- Renovação depende de rede e de Microsoft não revogar a sessão.
-- `refresh_expires_at` é estimativa informativa; revogação do serviço pode exigir novo login.
-- `Tasks.Read` é somente leitura; não cria/edita tarefas.
+---
+
+## 4. Não testado / não medido
+
+- **Login real com Microsoft: não testado — falta Client ID.** Não foi criado app registration no Entra;
+  nenhuma conta Microsoft pessoal real foi usada; não houve consentimento real.
+- `AADSTS65001`, `AADSTS50011`, `invalid_client`, `no_refresh_token`, `/callback` real da Microsoft,
+  porta ignorada no matching de loopback com Client ID real: **não testado**.
+- **Microsoft Graph com token real**, listas reais, contagem real, paginação real, 429 real,
+  e-mail real da conta: **não testado**. Contagem via Graph coberta por leitura de código + testes sem Graph.
+- **Tarefa real `AgendadorToDo-KeepAlive` não foi instalada** (sem token). Só a de teste
+  `AgendadorToDo-KeepAlive-TESTE`, criada/`Get-ScheduledTaskInfo`/rodada/removida.
+- **`invalid_grant` real da Microsoft** não testado; simulado com fake local. `invalid_grant` real pós-90 dias
+  desconhecido; limite documentado.
+- **Concorrência real** do `msvcrt.locking` entre processos não estressada; desenho + re-leitura.
+- **DPAPI entre máquinas/usuários** não testado (deveria falhar ao decifrar). `icacls` testado; não há
+  teste com outro usuário Windows.
+- `refresh_expires_at` = +90 dias informativo; revogação do serviço/re-login interativo não medidos.
+- **MCP / F4** fora de escopo; OpenCode não configurado; `mcp_server.py`/`opencode.json` não tocados.
+- `INICIAR.bat` no ambiente do Marlon após `PARAR.bat` etc. testado aqui; não em máquina "fria" sem venv
+  (script só imprime instrução).
+- `git push` **não** executado; commit só da pasta do projeto com identidade `EXECUTOR-P08`.
+
+---
+
+## 5. Riscos
+
+1. **Sem Client ID não há login**; app registration é manual no Entra (conta pessoal + Personal only +
+   redirect `http://localhost:8791/callback` + `Allow public client flows` + `Tasks.Read`/`offline_access`/
+   `openid`/`profile`); app pode aparecer como "não verificado".
+2. Porta 8791 pode cair para **8792**; porta ignorada no matching de loopback, mas login real não testado.
+3. Refresh exige rede; revogação pelo serviço ou >90 dias sem uso exige novo login.
+4. `Tasks.Read` somente leitura; nada cria/edita tarefas.
+5. DPAPI + ACL não protege contra malware como o usuário.
+6. Renovação atômica + lock reduz corrida, mas não prova under stress.
+7. Contagem trunca em 50 páginas (5000 itens) por lista; marca `+`.
+8. `PYTHONPATH` injetado precisa ser limpo (app/bat limpam; `_env.py` defensivo).
+
+---
+
+## 6. Próximo passo
+
+1. Marlon cria o app registration no Entra e cola o **Application (client) ID** na tela de setup.
+2. `INICIAR.bat`, **Entrar com Microsoft**, consentir `Tasks.Read` + OpenID.
+3. Validar listas/contagem, `status.json`, `keepalive.py --refresh`, instalar tarefa real
+   `instalar-tarefa.ps1` (só com token), `-WhatIf`.
+4. Só então **F4** (MCP `mcp_server.py`, `opencode.json` `mcp.servers`, 3 tools read-only).

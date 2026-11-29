@@ -42,14 +42,6 @@ def main(argv: list[str] | None = None) -> int:
         _status(str(exc), ok=False, mode=mode)
         return 1
 
-    if not config.client_configured:
-        message = (
-            "Client ID não configurado. Abra INICIAR.bat e conclua a tela de setup."
-        )
-        print(message, file=sys.stderr)
-        _status(message, ok=False, mode=mode)
-        return 2
-
     try:
         record = core.load_token()
     except core.TokenStoreError as exc:
