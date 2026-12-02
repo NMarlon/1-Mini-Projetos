@@ -1,0 +1,20 @@
+{
+  "id": "hermes-mobile",
+  "nome": "Hermes Mobile",
+  "icone": "icons/app.ico",
+  "icone_off": "icons/app-off.ico",
+  "abrir": "http://127.0.0.1/",
+  "health": {
+    "tipo": "http",
+    "url": "http://127.0.0.1/api/status",
+    "timeout_s": 3
+  },
+  "servico": {
+    "iniciar": ["{hermes-exe}", "serve", "--host", "127.0.0.1", "--port", "80", "--skip-build"],
+    "cwd": "%LOCALAPPDATA%\\hermes",
+    "gerenciar": true,
+    "timeout_s": 90,
+    "processo_match": "hermes.*serve"
+  },
+  "autostart_padrao": true
+}
