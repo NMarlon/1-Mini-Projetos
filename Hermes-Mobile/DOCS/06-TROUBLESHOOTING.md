@@ -1,6 +1,6 @@
 # 06 — Troubleshooting
 
-Última atualização: **2026-11-24**
+Última atualização: **2026-12-08**
 
 > Antes de qualquer coisa, rode:
 > `powershell -ExecutionPolicy Bypass -File .\scripts\Status-Diagnostico.ps1 -SalvarEmLog`
@@ -357,3 +357,57 @@ tailscale serve --https=8443 off
 # Reconfigurar tudo
 powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Tudo.ps1
 ```
+
+## 13. Voz / “Live” no celular
+
+### Sintoma: o botão “Live” (GPT-Live) fica desabilitado
+
+`resolve_gpt_live_status()` devolve:
+
+```json
+{"available": false, "reason": "no OpenAI API key (set OPENAI_API_KEY or voice.gpt_live.api_key)"}
+```
+
+**Causa:** o GPT-Live usa a API da OpenAI **direta** (chave própria), não o
+proxy do Nous. O custo é de **US$ 0,05/min**, e por isso o recurso está
+bloqueado por decisão de custo do DEV (Q-049). Não é bug do app nem da
+conexão Tailscale.
+
+**Correção:** nenhuma por enquanto. Para habilitar seria preciso criar uma
+chave OpenAI e configurar `OPENAI_API_KEY` (ou `voice.gpt_live.api_key`),
+com autorização do Marlon. **Não** habilite por conta própria.
+
+### Sintoma: a voz normal grava, mas não transcreve
+
+O áudio chega ao servidor, mas a transcrição falha porque o
+`stt.provider` estava em `deepinfra` **sem** `DEEPINFRA_API_KEY` no `.env`,
+na config ou no pool de credenciais.
+
+**Correção aplicada em 2026-12-08 (nos dois perfis):**
+
+```powershell
+hermes config set stt.provider local
+hermes -p manager-developer-hermes config set stt.provider local
+hermes config get stt.provider                          # local
+hermes -p manager-developer-hermes config get stt.provider  # local
+```
+
+- Usa o **faster-whisper 1.2.1** (já embutido no payload, com
+  `ctranslate2 4.8.3`); nada a instalar.
+- `stt.local.model = base`, `language = pt`.
+- A **primeira** transcrição baixa o modelo (~150 MB; medido: 141 MB em
+  `C:\Users\Marlon\.cache\huggingface\hub\models--Systran--faster-whisper-base`).
+  As seguintes usam o cache.
+- **Não** precisa reiniciar o `hermes serve`: o `load_config` invalida o
+  cache por mtime, então a mudança vale na próxima chamada.
+
+**Evidência do motor local (sem tocar no serve):** WAV sintetizado com SAPI
+(voz `Microsoft Maria Desktop`, pt-BR) transcrito com
+`WhisperModel("base", device="cpu", compute_type="int8")` e `language="pt"`
+devolveu `Teste de voz do Hermes.`
+
+> Observação: o `python.exe` dentro de
+> `C:\Program Files\WindowsApps\...\agent-payload\...` **não executa** fora
+> do contexto do pacote MSIX (erro `Acesso negado`). Para testar, use o
+> Python do venv em `%LOCALAPPDATA%\hermes\installs\*\environments\*\venv`,
+> que tem as mesmas versões de `faster_whisper`, `ctranslate2` e `av`.

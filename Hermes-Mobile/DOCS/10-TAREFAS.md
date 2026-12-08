@@ -1,6 +1,6 @@
 # 10 — Tarefas do projeto
 
-Última atualização: **2026-11-24**
+Última atualização: **2026-12-08**
 
 > **Para a próxima IA:** encontre a tarefa 🟡, leia o “como proceder” e
 > continue. Atualize o status e faça commit ao terminar.
@@ -253,3 +253,23 @@ curl.exe -s https://marlon-dell-pc.tail6ded59.ts.net:8443/api/status
 - Testar abrir o Hermes Desktop enquanto o `hermes serve` do projeto roda.
 - Verificar se ele anexa ao mesmo servidor ou sobe outro.
 - Documentar em `02-ARQUITETURA`.
+
+### T-04 — Voz no celular: STT local e diagnóstico do GPT-Live
+
+**Status:** ✅ 2026-12-08 (parte local)
+
+- [x] Trocar `stt.provider` de `deepinfra` para `local` nos dois perfis.
+- [x] Confirmar `local` em `hermes config get` e no perfil
+  `manager-developer-hermes`.
+- [x] Provar o motor local: `faster_whisper 1.2.1` +
+  `ctranslate2 4.8.3` importam; WAV SAPI (pt-BR) transcrito como
+  `Teste de voz do Hermes.`
+- [x] Registrar que a primeira transcrição baixa ~150 MB (141 MB medidos)
+  e que **não** é preciso reiniciar o `hermes serve`.
+- [x] Documentar em `06-TROUBLESHOOTING.md` seção 13 e
+  `09-ERROS-E-APRENDIZADOS.md` E030.
+- [ ] **Pendência:** GPT-Live segue bloqueado por falta de chave OpenAI
+  (custo US$ 0,05/min; decisão do Marlon). Não habilitar sem autorização.
+
+**Evidência:** `hermes config set stt.provider local` aplicado nos dois
+perfis; transcrição real do WAV retornou o texto acima.

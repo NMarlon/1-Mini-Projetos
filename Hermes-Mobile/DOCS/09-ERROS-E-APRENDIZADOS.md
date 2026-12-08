@@ -1,6 +1,6 @@
 # 09 — Erros e aprendizados
 
-Última atualização: **2026-11-24**
+Última atualização: **2026-12-08**
 
 > Registre aqui **erros reais** (com o comando/saída), não teoria.
 > A próxima IA deve ler do fim para o início.
@@ -412,6 +412,33 @@
 - **Como evitar:** watchdog `Hermes Mobile - Watchdog` a cada 5 min; após
   qualquer update da Store, rodar `Status-Diagnostico.ps1` e
   `Iniciar-Mobile.ps1`.
+
+## E030 — “Live” (GPT-Live) indisponível no app mobile por falta de chave OpenAI
+
+- **Data:** 2026-12-08
+- **Contexto:** no celular (Mono Hermes 0.4.0 via Tailscale `:8443`), o
+  compositor mostrava o botão **Live** desabilitado, e a voz normal gravava
+  mas não transcrevia.
+- **Sintoma:** `resolve_gpt_live_status()` retornava
+  `available: false`, `reason="no OpenAI API key (set OPENAI_API_KEY or
+  voice.gpt_live.api_key)"`. A transcrição da voz “chained”
+  (`voice.voice_chat_mode=chained`) falhava.
+- **Causa:** dois bloqueios distintos, ambos medidos na config:
+  1. GPT-Live exige a **API da OpenAI direta** (chave própria) e custa
+     **US$ 0,05/min**. O proxy do Nous não serve para isso; é bloqueio de
+     custo do DEV (Q-049), não bug de rede.
+  2. `stt.provider=deepinfra` nos perfis **sem** `DEEPINFRA_API_KEY` em
+     `.env`, config ou pool. Não havia como transcrever.
+- **Correção parcial:** `stt.provider=local` nos dois perfis (faster-whisper
+  1.2.1, modelo `base`, `pt`). `hermes config get stt.provider` e
+  `hermes -p manager-developer-hermes config get stt.provider` devolvem
+  `local`. Teste real com WAV SAPI: `Teste de voz do Hermes.` O primeiro
+  uso baixa ~150 MB (141 MB medidos); não é preciso reiniciar o serve.
+- **Pendência:** habilitar o GPT-Live exige chave OpenAI e autorização do
+  Marlon (decisão de custo). **Não** foi habilitado.
+- **Como evitar:** antes de culpar o app/rede, conferir
+  `voice.gpt_live` e `stt.provider` no perfil usado pelo celular; provedor
+  `*_api` sem chave falha silenciosamente na transcrição.
 
 ---
 
