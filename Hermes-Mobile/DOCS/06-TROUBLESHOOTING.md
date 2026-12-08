@@ -377,11 +377,11 @@ conexão Tailscale.
 chave OpenAI e configurar `OPENAI_API_KEY` (ou `voice.gpt_live.api_key`),
 com autorização do Marlon. **Não** habilite por conta própria.
 
-### Sintoma: a voz normal grava, mas não transcreve
+### Risco: a voz normal (chained) não tinha provedor de transcrição
 
-O áudio chega ao servidor, mas a transcrição falha porque o
-`stt.provider` estava em `deepinfra` **sem** `DEEPINFRA_API_KEY` no `.env`,
-na config ou no pool de credenciais.
+Medido na config (não testado de ponta a ponta no celular): o `stt.provider`
+estava em `deepinfra` **sem** `DEEPINFRA_API_KEY` no `.env`, na config ou no
+pool. Se o modo `chained` fosse usado, a transcrição falharia.
 
 **Correção aplicada em 2026-12-08 (nos dois perfis):**
 
@@ -406,8 +406,11 @@ hermes -p manager-developer-hermes config get stt.provider  # local
 `WhisperModel("base", device="cpu", compute_type="int8")` e `language="pt"`
 devolveu `Teste de voz do Hermes.`
 
-> Observação: o `python.exe` dentro de
-> `C:\Program Files\WindowsApps\...\agent-payload\...` **não executa** fora
-> do contexto do pacote MSIX (erro `Acesso negado`). Para testar, use o
-> Python do venv em `%LOCALAPPDATA%\hermes\installs\*\environments\*\venv`,
-> que tem as mesmas versões de `faster_whisper`, `ctranslate2` e `av`.
+> Observação (medida em 2026-12-08): o
+> `tools\python-3.14.9+...\python.exe` do payload executa normalmente fora do
+> MSIX. Quem não executa é o `venv\Scripts\python.exe` do payload, porque o
+> `pyvenv.cfg` aponta para o caminho de build (`C:\runner\...`). Para testar o
+> motor local, use o Python de `tools\` com `PYTHONPATH` apontando para
+> `pm-runtime\Lib\site-packages`, `venv\Lib\site-packages` e `hermes-agent`;
+> alternativa: um venv de
+> `%LOCALAPPDATA%\hermes\installs\*\environments\*\venv`.

@@ -256,7 +256,7 @@ curl.exe -s https://marlon-dell-pc.tail6ded59.ts.net:8443/api/status
 
 ### T-04 — Voz no celular: STT local e diagnóstico do GPT-Live
 
-**Status:** ✅ 2026-12-08 (parte local)
+**Status:** ✅ 2026-12-08 (config + motor local no PC; falta o teste no celular)
 
 - [x] Trocar `stt.provider` de `deepinfra` para `local` nos dois perfis.
 - [x] Confirmar `local` em `hermes config get` e no perfil
@@ -268,6 +268,8 @@ curl.exe -s https://marlon-dell-pc.tail6ded59.ts.net:8443/api/status
   e que **não** é preciso reiniciar o `hermes serve`.
 - [x] Documentar em `06-TROUBLESHOOTING.md` seção 13 e
   `09-ERROS-E-APRENDIZADOS.md` E030.
+- [ ] Testar a voz no celular (a primeira transcrição baixa o modelo; o teste
+  do motor local foi feito no PC).
 - [ ] **Pendência:** GPT-Live segue bloqueado por falta de chave OpenAI
   (custo US$ 0,05/min; decisão do Marlon). Não habilitar sem autorização.
 

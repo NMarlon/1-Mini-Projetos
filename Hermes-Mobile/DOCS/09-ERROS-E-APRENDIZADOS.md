@@ -417,12 +417,13 @@
 
 - **Data:** 2026-12-08
 - **Contexto:** no celular (Mono Hermes 0.4.0 via Tailscale `:8443`), o
-  compositor mostrava o botão **Live** desabilitado, e a voz normal gravava
-  mas não transcrevia.
+  compositor mostrava o botão **Live** desabilitado, e o fallback `chained`
+  estava sem provedor de STT válido (`deepinfra` sem chave; inferido da
+  config, não testado de ponta a ponta no celular).
 - **Sintoma:** `resolve_gpt_live_status()` retornava
   `available: false`, `reason="no OpenAI API key (set OPENAI_API_KEY or
-  voice.gpt_live.api_key)"`. A transcrição da voz “chained”
-  (`voice.voice_chat_mode=chained`) falhava.
+  voice.gpt_live.api_key)"`. A transcrição `chained` não tinha provedor
+  válido (config).
 - **Causa:** dois bloqueios distintos, ambos medidos na config:
   1. GPT-Live exige a **API da OpenAI direta** (chave própria) e custa
      **US$ 0,05/min**. O proxy do Nous não serve para isso; é bloqueio de
@@ -432,8 +433,9 @@
 - **Correção parcial:** `stt.provider=local` nos dois perfis (faster-whisper
   1.2.1, modelo `base`, `pt`). `hermes config get stt.provider` e
   `hermes -p manager-developer-hermes config get stt.provider` devolvem
-  `local`. Teste real com WAV SAPI: `Teste de voz do Hermes.` O primeiro
-  uso baixa ~150 MB (141 MB medidos); não é preciso reiniciar o serve.
+  `local`. Teste real com WAV SAPI **no PC**:
+  `Teste de voz do Hermes.` O primeiro uso baixa ~150 MB (141 MB medidos);
+  não é preciso reiniciar o serve. Falta o teste de ponta a ponta no celular.
 - **Pendência:** habilitar o GPT-Live exige chave OpenAI e autorização do
   Marlon (decisão de custo). **Não** foi habilitado.
 - **Como evitar:** antes de culpar o app/rede, conferir
