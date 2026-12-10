@@ -118,6 +118,12 @@ sem marca d'água, rosto 8/10) e então respondeu
 `You have exceeded your ZeroGPU runs limit` — cota anônima por IP. Um token HF
 gratuito libera mais cota; não existe token na máquina.
 
+**Fechamento da sessão do executor.** O run terminou com exit 0 e relatório: slide 6
+gerado, 7–10 bloqueados por cota. Ele havia criado `scripts/retomar_pendentes.ps1`
+com a intenção de rodar "a cada 6 h" — não há tarefa agendada no Windows nem
+automação no OpenCode, então nada rodava sozinho; o commit `a398e72` remove o script
+para não sobrescrever a entrega com uma segunda geração de estilo diferente.
+
 ## Rota em uso (10/12, decisão do Marlon)
 
 Ordem dada: tentar de graça primeiro; se não ficar bom, buscar imagens gratuitas na
