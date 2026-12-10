@@ -1,0 +1,11 @@
+# segredo
+.env
+
+# saida grande e descartavel
+imagens/*.tmp
+imagens/*.jpg.tmp
+__pycache__/
+*.pyc
+
+# logs de execucao
+logs/*.log
