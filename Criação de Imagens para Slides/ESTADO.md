@@ -88,6 +88,36 @@ painel-p05).
 Conclusão: **nenhuma rota de geração funciona sem uma ação do Marlon** (recarga
 ou conta). Sem isso, OpenCode não tem como criar a imagem — e sem API eu também não.
 
+## Entrega de 10/12 (banco de imagens gratuito)
+
+Decisão do Marlon: entregar hoje com banco de imagens grátis, sem o rosto, e refazer
+depois no Gemini free. Fonte: **StockSnap.io (CC0, uso comercial livre)**. Recorte
+central + LANCZOS para a proporção exata de cada vão; nenhuma tem texto legível nem
+marca d'água (conferido por visão, painel a painel).
+
+| Arquivo | px | Conteúdo | StockSnap |
+|---|---|---|---|
+| `imagens/slide06.png` | 810×1698 | duas pessoas do outro lado da mesa, mãos na mesa (mediação) | `women-meeting_8KB2HJOQAB` |
+| `imagens/slide07.png` | 1260×1212 | microfone em palco, bokeh quente | `music-microphone_H8UBNZ7GK1` |
+| `imagens/slide08.png` | 651×1698 | luminária macro acesa em fundo azul (atenção/foco) | `office-desk_WDUTVSMPXQ` |
+| `imagens/slide09.png` | 810×1698 | rastros de luz ciano (rede/agentes) | `light-abstract_V9L6XXK3LB` |
+| `imagens/slide10.png` | 810×1698 | fachada corporativa em degraus (hierarquia) | `modern-architecture_5KVKHWWVEB` |
+
+`imagens/contato.png` é a folha de contato. `imagens/alternativa-slide06-rosto-kontext.png`
+é o slide 6 gerado pelo Space FLUX.1 Kontext **com o rosto do Marlon** (melhor peça
+da rodada, guardada para quando ele quiser misturar).
+
+Limitação conhecida, medida: três fontes são horizontais (960×634/640), então o
+recorte vertical para 810×1698 amplia ~2,6×. Em tela de slide isso passa; em
+impressão grande, não.
+
+## Cota do Hugging Face (por que a rota com rosto parou)
+
+`black-forest-labs/FLUX.1-Kontext-dev` funcionou na primeira imagem (48 s, 880×1168,
+sem marca d'água, rosto 8/10) e então respondeu
+`You have exceeded your ZeroGPU runs limit` — cota anônima por IP. Um token HF
+gratuito libera mais cota; não existe token na máquina.
+
 ## Rota em uso (10/12, decisão do Marlon)
 
 Ordem dada: tentar de graça primeiro; se não ficar bom, buscar imagens gratuitas na
