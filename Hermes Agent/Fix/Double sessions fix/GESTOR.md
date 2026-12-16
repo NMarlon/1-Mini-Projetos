@@ -186,6 +186,15 @@ O Gemini descreveu a classe certa (SQLite/GIL/conflito de processos), mas não a
   fechar T-P14-001 se o Marlon confirmar o uso.
 - `execute_code` do Hermes ficou quebrado após o update (kernel runner no temp antigo não
   existe mais: WinError 2) — usar `terminal` com `python -c` nesta sessão.
+- 13:45 — `hermes gateway restart -y --detach` (CLI 1.0.5) **não** reiniciou o 18912
+  (o turno foi interrompido às 13:43; gateway seguiu com o PID de 08/12; só houve um
+  `unserved/re-served` do perfil manager). 13:50 — agendado processo destacado via WMI
+  (fora da árvore do gateway): espera 45 s → `Stop-Process -Id 18912 -Force` → 6 s →
+  `hermes gateway ensure` → 30 s → `hermes gateway status`, tudo em `logs/p14-restart.log`.
+  **Conferir no retorno:** `gateway_state.json` com pid novo e `code_version 1.0.5`;
+  warning `behind SCHEMA_SQL` sumiu do `gui.log`; `sessions.project_id` existe em
+  `state.db`; se o chat ficar `paused: unknown_execution`, seguir §1–4 da skill
+  (`hermes -p manager-developer-hermes sessions discard <chat> --admission <id> --yes`).
 
 ## Lista de tarefas
 
