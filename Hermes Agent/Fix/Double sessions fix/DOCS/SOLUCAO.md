@@ -1,61 +1,63 @@
 # SOLUÇÃO — Hermes Agent multi-sessão
 
-## Aplicado em 16/12 (reversível; backup em `evidencias/backups/configs-20261216-1155/` — fora do git: os configs trazem tokens; `.gitignore`)
+Tudo aplicado e medido em 16/12/2026. Backups fora do git em `evidencias/backups/`
+(`.gitignore`): `configs-20261216-1155/` (9 config.yaml antes das edições) e
+`state-db-default-20261216-1522.sqlite` (raiz `state.db`, 422 MB, antes do binding).
 
-| # | Mudança | Como | Rollback | Efeito |
-|---|---|---|---|---|
-| 1 | Removido `auxiliary.compression.context_length: 65500` de default, ctm-p06, jessica-p03, matematico, painel-p05, pdf-tts | edição de linha validada com `yaml.safe_load` (o `hermes config unset` recusa a chave: não está no schema) | copiar o arquivo do backup de volta | deixa de haver `auto-lowered session threshold` (~65 K → limiar real do modelo, 750 K): menos compressões nesses perfis |
-| 2 | `approvals.timeout` 9999999 → **999999** em manager-developer-hermes, researcher, ctm-p06, filefuse, jessica-p03, painel-p05, pdf-tts (raiz já era 999999) | `hermes -p <p> config set approvals.timeout 999999` (confirmado em cada um) | `hermes -p <p> config set approvals.timeout 9999999` (ou backup) | parou o warning `approvals.timeout=…` a 1/s (16 265 linhas no manager + 5 643 no researcher em 16/12); último às 11:58 (manager) e 11:51 (researcher) |
-| 3 | Mortos 3 pares fantasma de `hermes serve` (PIDs 32448/1632, 35516/14260, 24296/24904; de 09/12, sem porta) | `taskkill /PID <pai> /T /F` | app/`hermes serve` recria se precisar | resta só o par real 8668→22084; `:80` = 22084; `/api/health` 200 em 8,6 ms |
+## Aplicado (ordem cronológica)
 
-### Medições (`scripts/medir.py`, 12 amostras × 5 s; summaries em `evidencias/`)
+| # | Mudança | Como | Rollback |
+|---|---|---|---|
+| 1 | Removido `auxiliary.compression.context_length: 65500` de default, ctm-p06, jessica-p03, matematico, painel-p05, pdf-tts | edição de linha validada com `yaml.safe_load` (o `hermes config unset` recusa a chave: não está no schema) | copiar o config do backup `configs-20261216-1155/` |
+| 2 | `approvals.timeout` 9999999 → **999999** em manager-developer-hermes, researcher, ctm-p06, filefuse, jessica-p03, painel-p05, pdf-tts (raiz já era 999999) | `hermes -p <p> config set approvals.timeout 999999` | `config set approvals.timeout 9999999` ou o backup |
+| 3 | Mortos 3 pares fantasma de `hermes serve` (PIDs 32448/1632, 35516/14260, 24296/24904; de 09/12, sem porta escutando) | `taskkill /PID <pai> /T /F` | o app/`hermes serve` recria se precisar |
+| 4 | **App atualizado para v1.0.5** (Microsoft Store, pelo Marlon, ~13:2x) — pacote `NousResearchInc.HermesAgent_2026.8388.516.0_x64__sznbd6dv1j3v4` | Store → Biblioteca → Atualizar | reinstalar a versão anterior pela Store |
+| 5 | **Gateway antigo reiniciado** (PID 18912, 0.23.5, de 08/12 → PID **29436**, `code_version 1.0.5`, `code_sha e84079c…`) — processo WMI destacado: kill 18912 → `hermes gateway ensure` → status (`logs/p14-restart.log`; feito 13:49:34–13:52:11) | — (o gateway novo **migrou o schema**: `sessions.project_id` nos 9 DBs; warning `behind SCHEMA_SQL` parou às 13:50:02; desktop "gateway is ready" / "connection recovered") |
+| 6 | **Binding antigo da sessão `20260604_125535_55acda`** corrigido: `gateway.history_control.v1.…` de `["C:\\Users\\marlo\\…","sid:S-1-5-21-2487434573-…"]` para `["C:\\Users\\Marlon\\AppData\\Local\\hermes","sid:S-1-5-21-3405096363-254880942-367740969-1001"]` (raiz `state.db`, um UPDATE) | backup antes em `evidencias/backups/state-db-default-20261216-1522.sqlite`; último 403 às 15:20:46, depois 0 (antes: 1 a cada 10–20 s; 8 491 no total) | regravar o valor antigo do backup |
 
-| | baseline 11:41 | depois 12:01 |
-|---|---|---|
-| `active_agents` | 2 | **1** (a sessão researcher terminou) |
-| `/api/status` mediana (máx) | 1 137 ms (2 030) | 827 ms (1 332) |
-| `/api/model/info` mediana | 53 ms | 60 ms |
-| `/api/health` mediana | 10,5 ms | 12,9 ms |
-| gateway RSS / threads | 727 MB / 149 (pico 161) | 707 MB / 130 (pico 136) |
-| gateway CPU | 188 % de um núcleo | 111 % |
-| serve RSS / threads / CPU | 478 MB / 75 / 51,7 % | 478 MB / 73 / 43,7 % |
+O item 4/5 — o porquê: o 1.0.5 roda sobre o schema novo; com o gateway antigo vivo, o
+`web_server` novo avisava `state.db is behind SCHEMA_SQL (no such column: sessions.project_id)
+… Restart that gateway`. `hermes gateway restart --detach` da CLI nova não derrubou o 18912
+(interrompeu o turno e só desanexou/religou o perfil); o restart funcionou com o processo
+WMI destacado (fora da árvore do gateway).
 
-**Ressalva:** a 2ª medição pegou **1** agente ativo, não 2 — não é comparação
-maçã-com-maçã; vale como retrato do estado, não como prova do efeito das correções.
+## Medições (`scripts/medir.py`, 12 amostras × 5 s; summaries em `evidencias/`)
 
-## Pendente — exige o Marlon ou janela com o app fechado
+| | baseline 11:41 | depois 12:01 | pós-update 15:23 |
+|---|---|---|---|
+| `active_agents` | 2 | **1** | 1 |
+| `/api/status` mediana (máx) | 1 137 ms (2 030) | 827 ms (1 332) | **303 ms (541)** |
+| `/api/model/info` mediana | 53 ms | 60 ms | 49 ms |
+| `/api/health` mediana | 10,5 ms | 12,9 ms | 15,2 ms |
+| gateway RSS / threads | 727 MB / 149 (pico 161) | 707 MB / 130 (pico 136) | 721 MB / 117,5 (pico 122) |
+| gateway CPU | 188 % de um núcleo | 111 % | 10,7 % (ocioso) |
+| serve RSS / threads / CPU | 478 MB / 75 / 51,7 % | 478 MB / 73 / 43,7 % | **313 MB / 24 / 9,5 %** |
 
-1. **Atualizar o Hermes Agent para ≥ v1.0.5** — ✅ FEITO 16/12 13:2x (app em v1.0.5, pacote
-   8388.516.0). **Falta reiniciar o gateway antigo** (PID 18912, 0.23.5): `hermes gateway
-   restart -y --detach` para o 1.0.5 migrar o schema (`gui.log`: "state.db is behind
-   SCHEMA_SQL … no such column: sessions.project_id … Restart that gateway").
-   (Como era:)
-   atualizações (ou a oferta de update do próprio app; MSIX troca pacote + runtime juntos).
-   Se der erro `0x80073D02`: fechar o `python.exe` do gateway e clicar Atualizar de novo
-   (corrigido a partir de 1.0.3, #168133). Traz ~15 mitigações parciais (GIL, read pool,
-   routing index, config reparse, idle CPU); os 3 mecanismos centrais (#153727, #150103,
-   #159239) seguem abertos — não espere sumir de todo. `hermes update` pela CLI não funciona
-   nesta instalação (bundle do app).
-2. **Higiene dos bancos (com o app fechado, backup antes):** `hermes -p <perfil> sessions
-   optimize` (merge FTS + VACUUM, sem alterar dado) e `prune` de sessões antigas; limpar
-   `state_meta` `gateway.admission.result.v1.*` antigos (54,7 MB no manager) — antes,
-   conferir no código o ciclo de vida dessas chaves. Ganho esperado: menos tempo de
-   escrita/checkpoint segurando o writer lock.
-3. **Binding antigo da sessão `20260604_125535_55acda`** (SID/home de outro Windows): PATCH
-   de sidebar → 403 em loop (1 req/10–20 s). Opção A: reescrever o `gateway.history_control.v1.…`
-   para o SID/home atuais (app fechado + backup); opção B: deixar (ruído pequeno). Decidir.
-4. **Opcional, não recomendado:** `gateway.loop_watchdog_max_strikes` 3→6 só adia o restart
-   do watchdog; não mexe na causa.
+**Ressalvas:** as três medições não têm carga idêntica (baseline com 2 agentes; as outras
+com 1). Após o restart: **0** timeouts em `desktop.log` (o único `session.resume` 30 s às
+13:44:54 foi na tentativa frustrada com o gateway antigo). O Marlon relatou "mudou muita
+coisa, ficou muito bom" logo após o update.
 
-## Regra de uso para multi-sessão (enquanto os bugs upstream estiverem abertos)
+## Pendente — opcional (exige janela com o app fechado)
+
+- **`hermes -p <p> sessions optimize`** (merge FTS + VACUUM) por perfil: exige todos os
+  detentores de `state.db` parados; o `--force` avisa que reescrever com writer vivo pode
+  deixar agentes recusando turnos — não usar. Ganho: encolher os DBs grandes (manager 369 MB,
+  raiz 422 MB) e o tempo de escrita/checkpoint. Fica para quando o Marlon fechar o Hermes.
+- Os `state_meta` `gateway.admission.result.v1.*` (manager: 454 chaves, 51 MB) são resultado
+  retido por design (idempotência de replay de turno) — saem só com prune de sessões; não
+  mexer à mão. `prune` de sessões antigas é decisão do Marlon (apaga histórico).
+- Não recomendado: `gateway.loop_watchdog_max_strikes` 3→6 só adia restart do watchdog.
+
+## Regra de uso para multi-sessão (os bugs upstream #153727/#150103/#159239 seguem abertos)
 
 1. **Sessão por tarefa**; encerrar/arquivar as que terminaram (o gateway mantém sessões
    vivas em memória; 16 é o teto LRU).
 2. **Não rodar duas sessões de contexto gigante ao mesmo tempo** (ex.: 400 mil tokens).
    Uma sessão dessas custa ~400 mil tokens de entrada *por chamada* e satura o processo único
    de todos os perfis. Antes de abrir outra grande, comprima ou comece sessão nova.
-3. **Na 0.23.5, evite `/compress` manual enquanto usa outra janela** (#159239: o compress
-   segura o lane serial do WS por 40–130 s para as outras sessões).
+3. Evitar `/compress` manual de sessão gigante enquanto usa outra janela (#159239 aberto; o
+   #168742 reduz a duração).
 4. Se aparecer `request timed out after 30s: session.resume`, a sessão não se perdeu: é o
    gateway saturado pela sessão vizinha. Espere a outra terminar e tente de novo — cada
    clique é mais um RPC na fila.

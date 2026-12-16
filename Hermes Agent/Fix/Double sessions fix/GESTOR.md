@@ -1,6 +1,6 @@
 # GESTOR — Hermes Agent · Fix · Double sessions fix
 
-**Estado:** 2026-12-16 · Diagnóstico fechado; 3 correções de config/processo aplicadas; pendente o update para v1.0.5 (Marlon/Store) e a higiene de bancos (app fechado).
+**Estado:** 2026-12-16 15:25 · **concluído e medido** — diagnóstico fechado, 3 correções de config/processo, update v1.0.5 + gateway reiniciado (schema migrado), binding 403 corrigido, medição pós-update. Pendência opcional: `sessions optimize` (exige app fechado).
 
 ## Objetivo do DEV (nas palavras dele)
 
@@ -196,11 +196,43 @@ O Gemini descreveu a classe certa (SQLite/GIL/conflito de processos), mas não a
   `state.db`; se o chat ficar `paused: unknown_execution`, seguir §1–4 da skill
   (`hermes -p manager-developer-hermes sessions discard <chat> --admission <id> --yes`).
 
+## Pós-restart (16/12 13:49–15:25) — resultado
+
+- **Gateway novo no ar**: PID **29436**, `code_version 1.0.5`, `code_sha`
+  `e84079c39520fd83a678a41cbeaab2c01dc4c114`, start 13:49:49, 9 perfis. O processo WMI
+  destacado (13:48:47) matou o 18912 às 13:49:34 e o `hermes gateway ensure` subiu o novo
+  (`logs/p14-restart.log`: "Gateway process running (PID: 29436)", done 13:52:11).
+- **Schema migrado**: coluna `sessions.project_id` presente nos 9 `state.db`; último
+  `behind SCHEMA_SQL` às 13:50:02; depois `web_server: session relay: gateway reachable`
+  13:50:47; desktop loga "Hermes gateway is ready" / "connection recovered". Após o restart:
+  **0** timeouts de desktop.log (o único `session.resume` 30 s das 13:44:54 foi na tentativa
+  frustrada com o gateway antigo).
+- **403 em loop corrigido**: backup da raiz `state.db` em
+  `evidencias/backups/state-db-default-20261216-1522.sqlite` (422 MB, fora do git);
+  `gateway.history_control.v1.20260604_125535_55acda` regravado para
+  `["C:\Users\Marlon\AppData\Local\hermes","sid:S-1-5-21-3405096363-254880942-367740969-1001"]`
+  (era `C:\Users\marlo\…` + `sid:S-1-5-21-2487434573-…`). Último 403 às **15:20:46**; 3+ min
+  sem novo (antes: 1 a cada 10–20 s; total 8.491). Rollback: regravar o valor antigo do
+  backup.
+- **Medição pós-update** (`evidencias/medicao-pos-update-20261216.*`, `active_agents=1`):
+  `/api/status` mediana **303 ms** (máx 541) · `/api/model/info` 49 ms · `/api/health` 15 ms ·
+  gateway 721 MB, 117,5 threads (pico 122), 10,7 % CPU · serve 313 MB, 24 threads, 9,5 %.
+  Comparação: baseline 11:41 (2 agentes) 1.137 ms / 727 MB / 149 threads / 188 % CPU;
+  "depois" 12:01 (1 agente) 827 ms / 707 MB / 130 threads / 111 %. Serve bem mais leve
+  (478 → 313 MB; 75 → 24 threads).
+- **Fica pendente, opcional**: `hermes -p <p> sessions optimize` (merge FTS + VACUUM) exige
+  todos os detentores parados; `--force` avisa que reescrever com writer vivo pode deixar
+  agentes recusando turnos — não usar. Fazer numa janela com o app fechado, se o Marlon
+  quiser. Os `state_meta` `gateway.admission.result.v1.*` (manager: 454 chaves, 51 MB) são
+  resultado retido por design (idempotência de replay), saem só com prune de sessões — não
+  mexer.
+- **T-P14-001: concluída.**
+
 ## Lista de tarefas
 
 - [x] F0 — estrutura + caderno + registro
 - [x] F1 — diagnóstico fechado (upstream 1.0.x; 403 loop; approval timeout; baseline)
 - [x] F2 — correções de baixo risco aplicadas (configs + processos)
 - [x] F3 — medido antes/depois (ressalva: depois com 1 agente)
-- [ ] F4 — pendências do DEV: update Store v1.0.5; higiene de bancos com app fechado;
-      relatório final ao DEV
+- [x] F4 — update v1.0.5 + restart do gateway + schema migrado + binding 403 + medição
+      pós-update + relatório final (opcional: `sessions optimize` com o app fechado)

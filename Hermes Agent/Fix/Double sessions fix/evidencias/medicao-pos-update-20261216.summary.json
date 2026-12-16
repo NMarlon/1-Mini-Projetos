@@ -1,0 +1,63 @@
+{
+  "gerado_em": "2026-12-16T15:23:18",
+  "amostras": 12,
+  "janela_s": 63.341,
+  "endpoints": {
+    "/api/health": {
+      "n": 12,
+      "ok": 12,
+      "min_ms": 2.4,
+      "mediana_ms": 15.2,
+      "max_ms": 20.5
+    },
+    "/api/status": {
+      "n": 12,
+      "ok": 12,
+      "min_ms": 168.0,
+      "mediana_ms": 302.8,
+      "max_ms": 540.6
+    },
+    "/api/model/info": {
+      "n": 12,
+      "ok": 12,
+      "min_ms": 26.4,
+      "mediana_ms": 49.1,
+      "max_ms": 435.7
+    }
+  },
+  "gateway": {
+    "rss_mb": {
+      "min": 720.4,
+      "mediana": 721.0,
+      "max": 721.9
+    },
+    "threads": {
+      "min": 116,
+      "mediana": 117.5,
+      "max": 122
+    },
+    "cpu_delta_s_total": 6.766,
+    "cpu_pct_amostra": 10.7,
+    "pico_threads": 122
+  },
+  "serve": {
+    "rss_mb": {
+      "min": 310.7,
+      "mediana": 312.9,
+      "max": 327.0
+    },
+    "threads": {
+      "min": 24,
+      "mediana": 24.0,
+      "max": 25
+    },
+    "cpu_delta_s_total": 6.0,
+    "cpu_pct_amostra": 9.5,
+    "pico_threads": 25
+  },
+  "active_agents": {
+    "min": 1,
+    "max": 1
+  },
+  "arquivo_jsonl": "C:\\MarlonScripts\\1-Mini-Projetos\\Hermes Agent\\Fix\\Double sessions fix\\evidencias\\medicao-pos-update-20261216.jsonl"
+}
