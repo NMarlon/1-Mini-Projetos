@@ -25,7 +25,11 @@ maçã-com-maçã; vale como retrato do estado, não como prova do efeito das co
 
 ## Pendente — exige o Marlon ou janela com o app fechado
 
-1. **Atualizar o Hermes Agent para ≥ v1.0.5** — Microsoft Store → Biblioteca → Obter
+1. **Atualizar o Hermes Agent para ≥ v1.0.5** — ✅ FEITO 16/12 13:2x (app em v1.0.5, pacote
+   8388.516.0). **Falta reiniciar o gateway antigo** (PID 18912, 0.23.5): `hermes gateway
+   restart -y --detach` para o 1.0.5 migrar o schema (`gui.log`: "state.db is behind
+   SCHEMA_SQL … no such column: sessions.project_id … Restart that gateway").
+   (Como era:)
    atualizações (ou a oferta de update do próprio app; MSIX troca pacote + runtime juntos).
    Se der erro `0x80073D02`: fechar o `python.exe` do gateway e clicar Atualizar de novo
    (corrigido a partir de 1.0.3, #168133). Traz ~15 mitigações parciais (GIL, read pool,

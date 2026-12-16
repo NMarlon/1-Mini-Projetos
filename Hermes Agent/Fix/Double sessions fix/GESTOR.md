@@ -164,6 +164,29 @@ O Gemini descreveu a classe certa (SQLite/GIL/conflito de processos), mas não a
 - Pendente (Marlon/janela com app fechado): update Store → ≥ v1.0.5; `sessions optimize`
   + prune + limpeza de `state_meta` (54,7 MB); corrigir/ignorar o binding da sessão antiga.
 
+## Pós-atualização (16/12 13:35) — estado e próximos passos
+
+- App atualizado pelo Marlon: `hermes --version` = **v1.0.5 · stable**; pacote novo
+  `NousResearchInc.HermesAgent_2026.8388.516.0_x64__sznbd6dv1j3v4`. Configs migradas
+  (`_config_version` 59 em default/manager/researcher; 54 nos outros — migram ao carregar);
+  `context_length` continua ausente e `approvals.timeout` = 999999 (não regrediu).
+- **O gateway antigo continua vivo**: PID 18912 (pacote antigo 7946), `gateway_state.json`
+  com `code_version 0.23.5`; `gui.log` tem 177× `WARNING … state.db is behind SCHEMA_SQL …
+  (no such column: sessions.project_id), and a running gateway owns it … Restart that
+  gateway (\`hermes gateway restart\`)`. `desktop.log` 13:03: "An update is finishing — Hermes
+  will start automatically when it completes…". ⇒ **falta reiniciar o gateway** para o 1.0.5
+  migrar o schema.
+- 403 loop da sessão `20260604_125535_55acda` continua pós-update (21× até 13:38) — esperado,
+  binding antigo ainda no DB.
+- Próximos passos: (1) `hermes gateway restart -y --detach` (migra schema no start); (2)
+  verificar gateway novo (PID/versão, warning sumiu, `sessions.project_id` existe); (3)
+  `hermes -p <perfil> sessions optimize` (e prune se fizer sentido) — agora é só isso que
+  falta da higiene; (4) limpar `state_meta` admission results antigos; (5) corrigir o
+  binding da sessão antiga; (6) re-rodar `scripts/medir.py`; (7) atualizar docs/relatório e
+  fechar T-P14-001 se o Marlon confirmar o uso.
+- `execute_code` do Hermes ficou quebrado após o update (kernel runner no temp antigo não
+  existe mais: WinError 2) — usar `terminal` com `python -c` nesta sessão.
+
 ## Lista de tarefas
 
 - [x] F0 — estrutura + caderno + registro
