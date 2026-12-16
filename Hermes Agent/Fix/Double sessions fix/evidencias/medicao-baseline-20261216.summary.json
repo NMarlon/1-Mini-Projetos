@@ -1,0 +1,63 @@
+{
+  "gerado_em": "2026-12-16T11:43:01",
+  "amostras": 12,
+  "janela_s": 97.4,
+  "endpoints": {
+    "/api/health": {
+      "n": 12,
+      "ok": 12,
+      "min_ms": 4.0,
+      "mediana_ms": 10.5,
+      "max_ms": 33.8
+    },
+    "/api/status": {
+      "n": 12,
+      "ok": 12,
+      "min_ms": 564.0,
+      "mediana_ms": 1137.2,
+      "max_ms": 2030.1
+    },
+    "/api/model/info": {
+      "n": 12,
+      "ok": 12,
+      "min_ms": 39.3,
+      "mediana_ms": 53.4,
+      "max_ms": 109.9
+    }
+  },
+  "gateway": {
+    "rss_mb": {
+      "min": 716.6,
+      "mediana": 727.5,
+      "max": 735.8
+    },
+    "threads": {
+      "min": 145,
+      "mediana": 149.0,
+      "max": 161
+    },
+    "cpu_delta_s_total": 183.234,
+    "cpu_pct_amostra": 188.1,
+    "pico_threads": 161
+  },
+  "serve": {
+    "rss_mb": {
+      "min": 467.6,
+      "mediana": 478.6,
+      "max": 483.4
+    },
+    "threads": {
+      "min": 75,
+      "mediana": 75.0,
+      "max": 76
+    },
+    "cpu_delta_s_total": 50.312,
+    "cpu_pct_amostra": 51.7,
+    "pico_threads": 76
+  },
+  "active_agents": {
+    "min": 2,
+    "max": 2
+  },
+  "arquivo_jsonl": "C:\\MarlonScripts\\1-Mini-Projetos\\Hermes Agent\\Fix\\Double sessions fix\\evidencias\\medicao-baseline-20261216.jsonl"
+}
