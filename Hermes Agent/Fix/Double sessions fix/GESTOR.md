@@ -1,6 +1,6 @@
 # GESTOR — Hermes Agent · Fix · Double sessions fix
 
-**Estado:** 2026-12-16 · Diagnóstico medido e registrado; solução em pesquisa (upstream) e preparação de correção.
+**Estado:** 2026-12-16 · Diagnóstico fechado; 3 correções de config/processo aplicadas; pendente o update para v1.0.5 (Marlon/Store) e a higiene de bancos (app fechado).
 
 ## Objetivo do DEV (nas palavras dele)
 
@@ -143,10 +143,32 @@ O Gemini descreveu a classe certa (SQLite/GIL/conflito de processos), mas não a
 - Custo de tokens: a sessão `researcher` com 400 mil tokens é caríssima (contexto × chamadas).
   Incentivar comprimir/encerrar sessões grandes — alinhado à prioridade de custo do DEV.
 
+## Sessão 16/12 — resultados (F1–F3)
+
+- Diagnóstico completo em `DOCS/DIAGNOSTICO.md`; solução, rollback e regras de uso em
+  `DOCS/SOLUCAO.md`. Causa medida: gateway único multiplexando 9 perfis num processo
+  (188 % de um núcleo com 2 agentes ativos; ~400 K tokens na sessão `researcher`) ⇒
+  timeouts de 30 s no Desktop (`session.resume`, `GET …/messages`, `/api/model/info`) —
+  classe dos issues abertos #153727/#149903/#159239/#150103 e PR #148737.
+- Medidor (brief ao OpenCode, commit `3713d2c`, identidade `OPENCODE-P14`):
+  `scripts/medir.py`; baseline em `evidencias/medicao-baseline-20261216.*` (2 agentes);
+  depois em `evidencias/medicao-depois-20261216.*` (1 agente — não maçã-com-maçã).
+- Aplicado: (1) removido `auxiliary.compression.context_length: 65500` de 6 configs;
+  (2) `approvals.timeout` 9999999 → 999999 em 7 perfis; (3) mortos 3 pares fantasma de
+  `hermes serve`. Backups em `evidencias/backups/configs-20261216-1155/`.
+- Subagentes (16/12): upstream 0.23.5→v1.0.5 (12 529 commits; ~15 mitigações parciais;
+  issues centrais seguem abertas; `multiplex_profiles: false` não é suportado);
+  `20260604_125535_55acda` = sessão CLI do perfil default com binding de outro Windows
+  (SID `…-2487434573-…`; atual `…-3405096363-…`) → PATCH 403 em loop;
+  `approvals.timeout` vem de `approvals.timeout` nos configs de perfil.
+- Pendente (Marlon/janela com app fechado): update Store → ≥ v1.0.5; `sessions optimize`
+  + prune + limpeza de `state_meta` (54,7 MB); corrigir/ignorar o binding da sessão antiga.
+
 ## Lista de tarefas
 
 - [x] F0 — estrutura + caderno + registro
-- [ ] F1 — fechar diagnóstico (upstream 1.0.x, 403 loop, approval timeout, baseline de carga)
-- [ ] F2 — plano de correção com prós/contras e decisão do DEV
-- [ ] F3 — aplicar e medir antes/depois
-- [ ] F4 — documentos finais e relatório
+- [x] F1 — diagnóstico fechado (upstream 1.0.x; 403 loop; approval timeout; baseline)
+- [x] F2 — correções de baixo risco aplicadas (configs + processos)
+- [x] F3 — medido antes/depois (ressalva: depois com 1 agente)
+- [ ] F4 — pendências do DEV: update Store v1.0.5; higiene de bancos com app fechado;
+      relatório final ao DEV
