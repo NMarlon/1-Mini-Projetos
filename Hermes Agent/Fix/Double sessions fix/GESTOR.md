@@ -1,0 +1,152 @@
+# GESTOR — Hermes Agent · Fix · Double sessions fix
+
+**Estado:** 2026-12-16 · Diagnóstico medido e registrado; solução em pesquisa (upstream) e preparação de correção.
+
+## Objetivo do DEV (nas palavras dele)
+
+Descobrir por que o Hermes Agent trava quando se usa **duas ou mais sessões ao mesmo tempo**,
+pesquisar e encontrar a solução, para usar o poder multi-sessão do Hermes. Delegar ao OpenCode
+tudo o que puder ser código; manter a lista de tarefas atualizada. Pasted content (ideias do
+Gemini) é ponto de partida, não prova.
+
+Pasta do projeto: `C:\MarlonScripts\1-Mini-Projetos\Hermes Agent\Fix\Double sessions fix`.
+Regra de escopo (14/12): nada específico do projeto na pasta `2-Gestor`; lá só fica o registro
+(painel P-14 em `DOCS/02-PROJETOS.md` e a tarefa `T-P14-001` em `DOCS/04-TAREFAS.md`).
+
+## Decisões
+
+| # | Decisão | Quem |
+|---|---|---|
+| D1 | Projeto mora em `1-Mini-Projetos/Hermes Agent/Fix/Double sessions fix`; caderno aqui | Marlon, 16/12 |
+| D2 | Plano primeiro, depois executar (autorizado no mesmo pedido: "Faça um plano, então depois resolva") | Marlon, 16/12 |
+| D3 | Código/ferramenta de medição = brief ao OpenCode; leitura, medição e operação = gestor | regra do workspace |
+
+## Contexto verificado (medido em 16/12/2026, 11:20–11:45 local — não re-investigar)
+
+### Sintoma registrado no log (o travamento)
+
+`C:\Users\Marlon\AppData\Local\hermes\logs\desktop.log`, janela 11:01–11:11 de 16/12, enquanto a
+sessão do perfil `researcher` (`20261215_033237_ca5dcc`) rodava turno com **~400 mil tokens** de
+contexto (API calls de 4,7 s a 202,6 s; tools de 2 a 45 s):
+
+- 5 × `Resume failed: Error: request timed out after 30s: session.resume` (11:01:33 → 11:08:59)
+- 6 × `GET /api/sessions/20261120_214356_fe6f21/messages?profile=manager-developer-hermes&limit=120&order=latest&include_compacted=true` → timeout 30 s (11:06:16 → 11:11:00)
+- 7 × `GET /api/model/info` → timeout 5 s (11:03:38–11:03:54, 11:07:20)
+- o app reinicia o backend nesse período: `[backend] using bundled payload` às 11:03:58 e 11:14:15; `gui.log` mostra "Dashboard binding to 127.0.0.1" às 10:59 e 11:14
+
+`logs/gui.log`: 256 linhas `event loop stalled NNs (GIL pressure suspected)` no histórico; 47 com
+≥30 s (as gigantes de 16 mil s e 21 mil s são suspensão da máquina, não GIL); 220 abaixo de 60 s,
+mediana 7,9 s.
+
+`desktop.log` também tem, só em 16/12: **104 × `PATCH /api/sessions/20260604_125535_55acda` → 403
+permission_denied** (8220 no total) e 17 timeouts de conexão com o backend.
+
+### Arquitetura local (o que está rodando)
+
+- **Hermes Agent v0.23.5 stable** (MSIX Microsoft Store,
+  `C:\Program Files\WindowsApps\NousResearchInc.HermesAgent_2026.7946.591.0_x64__sznbd6dv1j3v4`),
+  `code_sha` = `a428f5344f777ccafe389c79d5b09384abef1437` (gateway_state.json).
+- **Um único gateway multiplexando os 9 perfis** (`gateway.multiplex_profiles: true`):
+  PID 18912, `hermes_cli.main --profile default gateway run --quiet`, desde 08/12 22:53:54,
+  **~700–760 MB RSS, 141 threads, 285.849 s de CPU acumulados**; medido 14,36 CPU-s em 5 s
+  (≈ 2,9 núcleos) com **2 agentes ativos** às 11:34. `served_profiles`: default, ctm-p06,
+  filefuse, jessica-p03, manager-developer-hermes, matematico, painel-p05, pdf-tts, researcher.
+- **1 web server na porta 80**: PID 22084 (`hermes serve --host 127.0.0.1 --port 80 --skip-build`),
+  desde 08/12 19:39, ~477 MB, ~0,6 núcleo. O gateway escuta 9120 (+2 portas).
+- **3 pares fantasma de `hermes serve --port 80`** (PIDs 32448→1632, 35516→14260, 24296→24904),
+  de 09/12 22:34–22:37, python filho com 3–4 MB, **sem porta escutando** (porta 80 é do 22084).
+- `gateway.api_server.max_concurrent_runs: 10`; `max_live_sessions: 16`.
+
+### Bancos (`profiles/*/state.db`, todos em WAL)
+
+| Perfil | state.db | WAL | Observação |
+|---|---|---|---|
+| manager-developer-hermes | 365,6 MB | 67,1 MB | 39.480 mensagens · messages 140 MB · trigram FTS 124 MB · **state_meta 54,7 MB** (590 chaves, top: `gateway.admission.result.v1.<id>` de 0,5–0,85 MB cada) |
+| default (= `state.db` da raiz) | 422,0 MB | 4,3 MB | |
+| jessica-p03 | 59,6 MB | 5,9 MB | |
+| matematico | 33,5 MB | 2,2 MB | |
+| pdf-tts | 28,2 MB | 4,8 MB | |
+| painel-p05 | 26,6 MB | 5,5 MB | |
+| researcher | 12,2 MB | 2,9 MB | sessão ativa com ~400 mil tokens de contexto |
+| ctm-p06 | 11,5 MB | 4,2 MB | |
+| filefuse | 0,9 MB | 2,2 MB | |
+
+`errors.log` (raiz): 95 ocorrências de `database is locked` / `WriterMutexTimeout` / `StoreContention`,
+concentradas em 26/11 (7 naquele dia); hoje o log não mostra essa classe.
+
+### Configuração relevante
+
+- **`auxiliary.compression.context_length: 65500`** em 6 configs: raiz, ctm-p06, jessica-p03,
+  matematico, painel-p05, pdf-tts. (Não está em manager-developer-hermes, filefuse, researcher.)
+  Skill `hermes-session-recovery` §5: esse valor força o limiar de compressão ("auto-lowered") e
+  causa rotate/compressão frequente. `logs/agent.log` tem 23 linhas `auto-lowered`.
+- `tools.approval.timeout: 9999999` → `tools.approval: approvals.timeout=9999999 exceeds the
+  platform-safe maximum; clamping to 4294966s` **a cada ~1 s** durante espera de aprovação:
+  4.405 linhas só no researcher em 16/12, milhares no manager.
+- 64 plugins descobertos, 60 habilitados. MCP servers da raiz: google-calendar, kaggle,
+  microsoft-todo — `enabled: false`.
+
+### Upstream (GitHub `NousResearch/hermes-agent`, consultado 16/12 via API)
+
+- **#153727** (aberto, atualizado 13/12) — "Multiplexed gateway event loop is GIL-starved com 15
+  perfis": `session.resume` 30 s, `ws write slow (loop stalled >10s)`, exit 75 do watchdog.
+  Comentário de 13/12 confirma recorrência em suporte; cita #164882 (read pool de 24 permits para
+  ~100 state.db), **#167456 (Windows: writer contention + GIL stalls → restarts)**, #167719
+  (orphan sweep por perfil disputa o writer lock), #167938, #166507, #168783 (gateway ocioso usa
+  24–29% de um núcleo), #165309, #167209. Workaround citado: subir
+  `gateway.loop_watchdog_max_strikes` (3→6) — só atrasa o restart, não corrige a fome de GIL.
+  Comentário de 02/12 mediu exatamente **v0.23.5 source `a428f534...`** (o mesmo instalado).
+- **#149903** (aberto) — degradação do event loop sob carga concorrente: RSS 500 MB → 8–12,5 GB,
+  100–341 threads, `session.resume` travando.
+- **#159239** (aberto) — `/compress` manual vira `session.mutate` aguardado no lane serial do WS;
+  enquanto isso `session.resume`, `session.control.read` e envio de mensagem em **outras** sessões
+  estouram 30 s. Relacionados #145737, #147666.
+- **#150103** (aberto) — `session.create` roda inline no reader do WS (fora de `_LONG_HANDLERS`) →
+  Desktop congela minutos sob carga; fix local sugerido: pôr `session.create` em `_LONG_HANDLERS`.
+- **PR #148737** (aberto) — `_session_resume_lock` global segura o resume de outras sessões
+  enquanto espera o `history_lock` de um chat ocupado.
+- **#159388** — loop de retry `gateway_other_session` do Desktop fomeia o gateway.
+- **Releases**: v1.0.5 (16/12 13:28 UTC = 10:28 local; "358 PRs desde v1.0.4"), v1.0.4 (14/12),
+  v1.0.3 (12/12). A instalação local é **v0.23.5** — lacuna grande; a conferir o que corrige.
+
+## Hipótese de trabalho (a validar contra os releases/PRs)
+
+O travamento não é um lock único de SQLite: é **fome de GIL / contenção de um gateway multiplexado
+num só processo** (9 perfis, 141 threads, ~760 MB) agravada por:
+(a) sessões com contexto gigante (400 mil tokens) rodando API calls e tools de dezenas de segundos;
+(b) bancos enormes (365–422 MB; state_meta 54,7 MB de resultados de admission nunca limpos);
+(c) compressão frequente forçada por `context_length: 65500` (e compressão bloqueando o lane serial);
+(d) locks globais de resume/session.create no WS reader;
+(e) lixo de processos `hermes serve` duplicados e loop de PATCH 403 do Desktop.
+O Gemini descreveu a classe certa (SQLite/GIL/conflito de processos), mas não a causa medida daqui.
+
+## Plano (fases)
+
+- **F0 (feito)** — pasta, caderno, registro P-14/T-P14-001 no 2-Gestor, commit.
+- **F1 — Fechar o diagnóstico** — cruzar com o que v1.0.x corrigiu (subagente de pesquisa);
+  identificar a sessão `20260604_125535_55acda` e o loop de 403; conferir onde `tools.approval.timeout`
+  está (config de qual perfil); medir o gateway sob carga (harness → brief OpenCode).
+- **F2 — Opções de correção (prós/contras) e decisão** — atualizar app (Store) para v1.0.5 se as
+  correções de resume/GIL/serial lane estiverem nela; remover `context_length: 65500`; higiene dos
+  bancos com backup (prune/vacuum; `state_meta` admission results antigos); matar processos
+  fantasma; corrigir `approvals.timeout`; reduzir `max_live_sessions`; encerrar sessões ociosas.
+  Nada aplicado sem medição antes/depois e rollback escrito.
+- **F3 — Verificação medida** — harness (brief OpenCode) mede latência API + CPU/threads + estado
+  antes/depois, com 2 sessões ativas.
+- **F4 — Documento final e relatório** — `DOCS/DIAGNOSTICO.md` + `DOCS/SOLUCAO.md` aqui e relatório.
+
+## Riscos / perguntas abertas
+
+- Atualização do app MSIX depende do Marlon (Microsoft Store) ou de instalador — decidir com ele.
+- Higiene de banco mexe em arquivo vivo: exige app fechado, backup consistente (sqlite backup API)
+  e rollback.
+- Custo de tokens: a sessão `researcher` com 400 mil tokens é caríssima (contexto × chamadas).
+  Incentivar comprimir/encerrar sessões grandes — alinhado à prioridade de custo do DEV.
+
+## Lista de tarefas
+
+- [x] F0 — estrutura + caderno + registro
+- [ ] F1 — fechar diagnóstico (upstream 1.0.x, 403 loop, approval timeout, baseline de carga)
+- [ ] F2 — plano de correção com prós/contras e decisão do DEV
+- [ ] F3 — aplicar e medir antes/depois
+- [ ] F4 — documentos finais e relatório
