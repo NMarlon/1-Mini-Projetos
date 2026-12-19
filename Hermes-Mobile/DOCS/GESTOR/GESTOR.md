@@ -1,7 +1,11 @@
 # P-01 · Hermes-Mobile — caderno do gestor
 
-**Estado:** 2026-12-08 · **B aplicado** — STT local nos dois perfis, motor testado no PC.
-GPT-Live segue bloqueado na chave OpenAI (Q-049). Docs do P-01 atualizados.
+**Estado:** 2026-12-19 · **em manutenção** — app oficial Android Hermes Mobile (Nous
+Research) configurado em `https://marlon-dell-pc.tail6ded59.ts.net:8444` (Direct,
+Method=Password, username `admin`; senha fora do git em
+`C:\Users\Marlon\hermes-mobile-acesso.txt`); projeto reativado só para este ajuste e
+de volta à manutenção. Antes (08/12): **B aplicado** — STT local nos dois perfis,
+motor testado no PC; GPT-Live segue bloqueado na chave OpenAI (Q-049).
 
 ## Pedido do DEV (08/12, nas palavras dele)
 
@@ -78,3 +82,15 @@ se o DEV quiser A, a chave entra por `.env`, nunca pelo chat.
 - Chave em `.env` é segredo: não vai para git, print, doc ou chat.
 - Modelo local baixa ~150 MB no primeiro uso e usa CPU; o teste real é no celular.
 - **Não testado:** uma sessão GPT-Live de ponta a ponta, porque não há chave.
+
+## Ajuste 2026-12-19 — app oficial Hermes Mobile (login por senha)
+
+- App oficial Android Hermes Mobile (Nous Research) conectado ao Hermes do PC via
+  Tailscale em `https://marlon-dell-pc.tail6ded59.ts.net:8444`, Direct, Method=Password,
+  username `admin`.
+- Login gravado em `dashboard.basic_auth` do perfil default (username `admin`, hash
+  scrypt e secret de assinatura), via `hermes -p default webapp password --username
+  admin --password-stdin`; gateway reiniciado para aplicar.
+- Senha forte fora do git em `C:\Users\Marlon\hermes-mobile-acesso.txt` (não entra em
+  doc, chat nem commit).
+- Projeto reativado só para este ajuste e de volta à manutenção.

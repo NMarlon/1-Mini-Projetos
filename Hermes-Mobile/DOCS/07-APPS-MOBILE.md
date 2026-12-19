@@ -1,6 +1,6 @@
 # 07 — Apps mobile (comparativo)
 
-Última atualização: **2026-11-24**
+Última atualização: **2026-12-19**
 
 ---
 
@@ -35,6 +35,7 @@
 ## 3. Webapp oficial (habilitado em `:8444`)
 
 - **URL:** `https://marlon-dell-pc.tail6ded59.ts.net:8444`
+- **Login (app oficial Hermes Mobile, 2026-12-19):** Direct, Method=Password, username `admin`; senha forte fora do git em `C:\Users\Marlon\hermes-mobile-acesso.txt`.
 - **Doc:** <https://hermes-agent.nousresearch.com/docs/user-guide/desktop>
 - **Como funciona:** o gateway serve o workspace do Desktop no navegador.
 - **Nesta máquina:** a instalação da Store não inclui
