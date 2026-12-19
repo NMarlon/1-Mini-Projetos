@@ -94,3 +94,20 @@ se o DEV quiser A, a chave entra por `.env`, nunca pelo chat.
 - Senha forte fora do git em `C:\Users\Marlon\hermes-mobile-acesso.txt` (não entra em
   doc, chat nem commit).
 - Projeto reativado só para este ajuste e de volta à manutenção.
+
+### Verificação do login (2026-12-19 19:47, gestor)
+
+- `POST /auth/password-login` com `admin` + senha do arquivo → HTTP **200** em
+  `http://127.0.0.1:9120` e em `https://marlon-dell-pc.tail6ded59.ts.net:8444`;
+  com o cookie, `/api/status`, `/api/profiles`, `/api/profiles/sessions/sidebar` e `/`
+  responderam **200**.
+- `dashboard-auth.log`: `login_success`, provider `basic`, `user_id=admin`.
+- Hermes v1.0.5, gateway rodando; `auth_providers: ["basic"]`;
+  `hermes webapp --status` = `Serving at http://127.0.0.1:9120`.
+- Tailscale Serve intacto: `:8444 → 127.0.0.1:9120`, `:8443 → :80`, `:443 → OpenCode`,
+  `:10000 → 8642`. Plugin `hermes-mobile-app-connector` instalado e habilitado.
+- Último acesso do celular nos logs: 17/12 19:58, IP `100.66.158.57`, usuário antigo
+  `hermes`. O celular ainda não autenticou com o login novo.
+- **Não testado:** login pelo app oficial no aparelho (não há celular na sessão).
+  OAuth do Nous não está ativo (`hermes portal status` = not logged in), então o app
+  anuncia só o método por senha.
