@@ -82,7 +82,9 @@ def off(base):
 
 
 def save(im, path):
-    im.save(path, format="ICO", sizes=SIZES)
+    # Frames PNG no ICO nao sao lidos por System.Drawing.Icon (GDI+/PowerShell 5.1) em 16-64 px;
+    # os frames tem de ser DIB/BMP (bitmap_format="bmp").
+    im.save(path, format="ICO", sizes=SIZES, bitmap_format="bmp")
     print("ok", path)
 
 
